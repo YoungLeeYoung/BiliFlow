@@ -19,6 +19,7 @@ public partial class ProbeViewModel : PageViewModel
     private readonly IVideoMetadataProvider _metadataProvider;
     private readonly ICoverImageLoader _coverLoader;
     private readonly IAppSettingsService _settings;
+    private readonly IAppPaths _paths;
     private readonly ILogger<ProbeViewModel> _logger;
 
     /// <summary>容器选项：显示文本与枚举值一一对应。</summary>
@@ -34,24 +35,34 @@ public partial class ProbeViewModel : PageViewModel
     /// <summary>当前已加载的分 P（用于判断是否需要重新探测）。</summary>
     private int? _loadedPage;
 
+    /// <summary>最近一次探测结果（用于构造下载描述）。</summary>
+    private VideoMetadata? _metadata;
+
     /// <summary>创建实例。</summary>
     public ProbeViewModel(
         IVideoMetadataProvider metadataProvider,
         ICoverImageLoader coverLoader,
         IAppSettingsService settings,
+        IAppPaths paths,
+        DownloadViewModel download,
         ILogger<ProbeViewModel> logger)
         : base("视频探测", "粘贴 B 站视频链接或 BV / av 号，读取真实可用的清晰度与编码。")
     {
         _metadataProvider = metadataProvider;
         _coverLoader = coverLoader;
         _settings = settings;
+        _paths = paths;
         _logger = logger;
 
+        Download = download;
         Containers = ContainerChoices;
         SelectedContainer = ResolveDefaultContainer(settings.Current);
 
         settings.Changed += OnSettingsChanged;
     }
+
+    /// <summary>下载区域的状态与命令。</summary>
+    public DownloadViewModel Download { get; }
 
     /// <summary>用户输入的链接或视频号。</summary>
     [ObservableProperty]
@@ -216,6 +227,8 @@ public partial class ProbeViewModel : PageViewModel
 
     private void ApplyMetadata(VideoMetadata metadata)
     {
+        _metadata = metadata;
+
         var container = SelectedContainer?.Value ?? OutputContainer.Mp4;
         var catalog = FormatCatalogBuilder.Build(metadata.Formats, container);
 
@@ -258,6 +271,16 @@ public partial class ProbeViewModel : PageViewModel
 
         SetWarning(catalog.Warning);
         HasResult = true;
+
+        _suppressPartSync = true;
+        try
+        {
+            RefreshDownloadSpec();
+        }
+        finally
+        {
+            _suppressPartSync = false;
+        }
     }
 
     private async Task LoadCoverAsync(Uri? coverUri, CancellationToken cancellationToken)
@@ -308,6 +331,8 @@ public partial class ProbeViewModel : PageViewModel
         }
 
         _loadedPage = null;
+        _metadata = null;
+        Download.Reset();
     }
 
     private void ShowError(string message)
@@ -324,7 +349,45 @@ public partial class ProbeViewModel : PageViewModel
     }
 
     private void OnSettingsChanged(object? sender, AppSettings settings)
-        => SelectedContainer = ResolveDefaultContainer(settings);
+    {
+        SelectedContainer = ResolveDefaultContainer(settings);
+        RefreshDownloadSpec();
+    }
+
+    /// <summary>清晰度或容器变化时，重建下载描述（不重新探测）。</summary>
+    partial void OnSelectedQualityChanged(QualityOption? value) => RefreshDownloadSpec();
+
+    /// <summary>容器变化时，重建下载描述。</summary>
+    partial void OnSelectedContainerChanged(ContainerChoice? value) => RefreshDownloadSpec();
+
+    /// <summary>把当前探测结果 + 选择项转换成下载描述，交给下载区域。</summary>
+    private void RefreshDownloadSpec()
+    {
+        if (_suppressPartSync || _metadata is not { } metadata || SelectedQuality is not { } quality)
+        {
+            return;
+        }
+
+        var settings = _settings.Current;
+        var directory = string.IsNullOrWhiteSpace(settings.DownloadDirectory)
+            ? _paths.DefaultDownloadDirectory
+            : settings.DownloadDirectory;
+
+        var spec = new DownloadSpec(
+            Reference: metadata.Reference,
+            Title: metadata.Title,
+            PageIndex: metadata.Reference.Page,
+            PartTitle: SelectedPart?.Title,
+            Quality: quality,
+            Container: SelectedContainer?.Value ?? settings.DefaultContainer,
+            OutputDirectory: directory,
+            IsMultiPart: metadata.IsMultiPart,
+            CookiesFilePath: settings.CookiesEnabled ? settings.CookiesFilePath : null,
+            ExpectedSizeBytes: quality.EstimatedSizeBytes,
+            ExpectedDuration: metadata.Duration);
+
+        Download.Prepare(spec, settings);
+    }
 
     private static ContainerChoice ResolveDefaultContainer(AppSettings settings)
     {

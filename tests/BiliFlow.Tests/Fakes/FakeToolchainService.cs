@@ -15,9 +15,20 @@ internal sealed class FakeToolchainService : IToolchainService
     public int DetectCalls { get; private set; }
 
     public static FakeToolchainService Ready(string ytDlpPath = @"C:\tools\yt-dlp.exe")
+        => Ready(ytDlpPath, @"C:\tools\ffmpeg.exe");
+
+    /// <summary>yt-dlp 与 FFmpeg 都可用，且指向真实的临时路径（联机测试用）。</summary>
+    public static FakeToolchainService Ready(string ytDlpPath, string ffmpegPath)
         => new(new ToolchainStatus(
             new ToolInfo(ExternalToolKind.YtDlp, ytDlpPath, "2026.11.18", null),
-            new ToolInfo(ExternalToolKind.Ffmpeg, @"C:\tools\ffmpeg.exe", "7.0.2", null),
+            new ToolInfo(ExternalToolKind.Ffmpeg, ffmpegPath, "7.0.2", null),
+            DateTimeOffset.Now));
+
+    /// <summary>只有 yt-dlp 可用：需要合并的档位必须被拦下。</summary>
+    public static FakeToolchainService MissingFfmpeg(string ytDlpPath = @"C:\tools\yt-dlp.exe")
+        => new(new ToolchainStatus(
+            new ToolInfo(ExternalToolKind.YtDlp, ytDlpPath, "2026.11.18", null),
+            new ToolInfo(ExternalToolKind.Ffmpeg, null, null, "未找到 FFmpeg。"),
             DateTimeOffset.Now));
 
     public static FakeToolchainService MissingYtDlp()

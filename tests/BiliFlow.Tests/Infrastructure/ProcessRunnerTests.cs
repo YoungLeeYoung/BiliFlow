@@ -140,7 +140,7 @@ public sealed class ProcessRunnerTests
                 Arguments = ["/c", "ping", "-n", "20", "127.0.0.1"],
                 Timeout = TimeSpan.FromMinutes(2),
             },
-            cts.Token);
+            cancellationToken: cts.Token);
 
         await Task.Delay(400);
         await cts.CancelAsync();

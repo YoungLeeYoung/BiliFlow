@@ -1,8 +1,10 @@
 ﻿using BiliFlow.Core.Abstractions;
+using BiliFlow.Infrastructure.Download;
 using BiliFlow.Infrastructure.Media;
 using BiliFlow.Infrastructure.Metadata;
 using BiliFlow.Infrastructure.Processes;
 using BiliFlow.Infrastructure.Settings;
+using BiliFlow.Infrastructure.Shell;
 using BiliFlow.Infrastructure.Toolchain;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -33,6 +35,11 @@ public static class DependencyInjection
 
         // 元数据探测：每次探测都会启动一个短命进程，无共享状态。
         services.AddTransient<IVideoMetadataProvider, YtDlpMetadataProvider>();
+
+        // 下载：一次调用对应一个 yt-dlp 进程（可能需要 FFmpeg 合并），无共享状态，按次创建。
+        services.AddTransient<IVideoDownloader, YtDlpVideoDownloader>();
+        services.AddSingleton<IOutputDirectoryValidator, OutputDirectoryValidator>();
+        services.AddSingleton<IShellLauncher, ExplorerShellLauncher>();
 
         // HTTP 只用于封面图片：单例复用连接，带 UA 与 Referer（B 站图床有防盗链）。
         services.AddSingleton(_ =>

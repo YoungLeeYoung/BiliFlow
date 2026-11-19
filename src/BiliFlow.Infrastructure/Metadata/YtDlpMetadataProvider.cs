@@ -308,7 +308,7 @@ public sealed class YtDlpMetadataProvider : IVideoMetadataProvider
                         Arguments = arguments,
                         Timeout = ProbeTimeout,
                     },
-                    cancellationToken)
+                    cancellationToken: cancellationToken)
                 .ConfigureAwait(false);
         }
         catch (ProcessException ex) when (ex.Kind == ProcessFailureKind.Canceled)

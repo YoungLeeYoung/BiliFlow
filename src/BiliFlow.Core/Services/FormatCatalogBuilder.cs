@@ -126,6 +126,7 @@ public static class FormatCatalogBuilder
             Selector = audio is null ? video.FormatId : $"{video.FormatId}+{audio.FormatId}",
             Height = video.Height,
             Fps = video.Fps,
+            Codec = CodecFamily(video.VideoCodec),
             EstimatedSizeBytes = SumSize(video.FileSizeBytes, audio?.FileSizeBytes),
             RequiresMerge = candidate.RequiresMerge,
             VideoFormatId = video.FormatId,
@@ -156,11 +157,7 @@ public static class FormatCatalogBuilder
     }
 
     private static bool IsPoorlySupportedInMp4(QualityOption option)
-    {
-        // 通过 Selector 无法反查编码，这里用 Label 中的编码标记判断。
-        return option.Label.Contains("HEVC", StringComparison.Ordinal)
-               || option.Label.Contains("AV1", StringComparison.Ordinal);
-    }
+        => option.Codec is "HEVC" or "AV1";
 
     private static VideoFormat? SelectBestAudio(List<VideoFormat> audios, OutputContainer container)
     {

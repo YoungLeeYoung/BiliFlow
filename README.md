@@ -10,13 +10,15 @@ BiliFlow 是一个开源的 Windows 桌面 B 站视频下载管理器：粘贴 B
 | --- | --- | --- |
 | M0 | 解决方案骨架、分层约束、设置持久化、日志、CI | ✅ 已完成 |
 | M1 | 链接解析（含 b23 短链）、yt-dlp 元数据探测、清晰度/编码枚举 | ✅ 已完成 |
-| M2 | 下载、合流、进度/速度/ETA、取消与重试 | ⏳ 未开始 |
+| M2 | 下载、合流、进度/速度/ETA、取消与续传 | ✅ 已完成 |
 | M3 | 下载队列与并发控制 | ⏳ 未开始 |
 | M4 | 下载历史（SQLite） | ⏳ 未开始 |
 | M5 | 设置页完善、Cookies（默认关闭）、依赖检测 | ⏳ 未开始 |
 | M6 | 打包发布、许可证与文档收尾 | ⏳ 未开始 |
 
-应用有 5 个可切换页面。**视频探测**页已经打通真实链路：粘贴 BV / av / b23.tv 短链 → 调用 yt-dlp 读取标题、UP 主、时长、封面与全部分 P → 列出该视频**真实可用**的清晰度与编码（含"需合并"标记与兼容性提示）→ 选择容器格式。取消探测会终止整个 yt-dlp 进程树；未找到 yt-dlp 时给出去哪里放可执行文件的指引。其余页面明示"尚未接入"，不含任何假实现。
+应用有 5 个可切换页面。**视频探测**页已经打通完整链路：粘贴 BV / av / b23.tv 短链 → 调用 yt-dlp 读取标题、UP 主、时长、封面与全部分 P → 列出该视频**真实可用**的清晰度与编码（含"需合并"标记与兼容性提示）→ 选择容器 → 下载。
+
+下载区域显示实时进度（百分比 / 速度 / 剩余时间 / 已下载与总量 / 当前阶段），可取消，完成后可"打开所在文件夹"。取消会终止 yt-dlp 与 FFmpeg 的整棵进程树，默认保留 `.part` 以便下次续传（可在设置里关闭）。产物路径由 `--print-to-file after_move:filepath` 精确取得，取不到时回退目录扫描并记日志。其余页面明示"尚未接入"，不含任何假实现。
 
 完整的架构、数据模型、接口与里程碑验收标准见 [docs/PROJECT_PLAN.md](docs/PROJECT_PLAN.md)。
 
@@ -25,7 +27,7 @@ BiliFlow 是一个开源的 Windows 桌面 B 站视频下载管理器：粘贴 B
 - Windows 10 1809+ / Windows 11
 - [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0)（仓库通过 `global.json` 固定为 `10.0.404`，允许补丁级向上滚动）
 - **yt-dlp**：元数据探测与下载都依赖它，不随程序分发。开发机可运行 `powershell -ExecutionPolicy Bypass -File build\fetch-yt-dlp.ps1` 自动下载到 `tools\`（支持断点续传，并用官方 `SHA2-256SUMS` 校验 SHA-256；已下载且校验通过时不会重复下载）
-- **FFmpeg**：M2 合并音视频时必需，同样不随程序分发。程序会检测并在"依赖"页给出手动指定路径的指引
+- **FFmpeg**：合并音视频时必需，同样不随程序分发。开发机可运行 `powershell -ExecutionPolicy Bypass -File build\fetch-ffmpeg.ps1` 下载到 `tools\ffmpeg\`（gyan.dev essentials 构建，断点续传）；程序也会自动检测并在"依赖"页给出手动指定路径的指引
 
 程序查找工具的顺序：设置里手动指定的路径 → `%LOCALAPPDATA%\BiliFlow\tools` → `PATH` → winget / scoop / Chocolatey 的 shim 目录。
 
@@ -56,11 +58,17 @@ dotnet format BiliFlow.slnx --verify-no-changes
 
 ### 真实环境测试
 
-`tests/BiliFlow.Tests/Integration/YtDlpLiveTests.cs` 会调用**真实** `yt-dlp` 与真实网络验证解析结果。它按顺序查找 `BILIFLOW_YTDLP` 环境变量、再从测试输出目录向上查找 `tools\yt-dlp.exe`；找不到时直接跳过（输出原因），因此无网环境与 CI 不会失败。
+`tests/BiliFlow.Tests/Integration/` 下的测试会调用**真实** `yt-dlp` / `FFmpeg` 与真实网络：
+
+- `YtDlpLiveTests.cs`：链接解析、元数据探测、分 P、取消（不下载视频文件）。
+- `YtDlpDownloadLiveTests.cs`：3 个不同清晰度的真实下载与合并、`.part` 续传、取消（<5 秒且无残留进程）、`-f` 回退链、错误分类。
+
+它们按顺序查找 `BILIFLOW_YTDLP` 环境变量、再从测试输出目录向上查找 `tools\yt-dlp.exe` 与 `tools\ffmpeg\ffmpeg.exe`；找不到时直接跳过（输出原因），因此无网环境与 CI 不会失败。真实下载用例会临时占用磁盘（约 200 MB，结束后自动清理）。
 
 ```powershell
 $env:BILIFLOW_YTDLP = "D:\Github\BiliFlow\tools\yt-dlp.exe"
 dotnet test BiliFlow.slnx -c Debug --filter "FullyQualifiedName~YtDlpLiveTests"
+dotnet test BiliFlow.slnx -c Debug --filter "FullyQualifiedName~YtDlpDownloadLiveTests"
 ```
 
 ## 目录结构
@@ -74,6 +82,7 @@ BiliFlow.slnx
 ├─ tests/BiliFlow.Tests/       xUnit 单元测试 + 分层架构测试
 ├─ build/build.ps1             本地构建入口
 ├─ build/fetch-yt-dlp.ps1      下载官方 yt-dlp 到 tools/（含 SHA-256 校验）
+├─ build/fetch-ffmpeg.ps1      下载 FFmpeg essentials 到 tools/ffmpeg/（断点续传）
 ├─ docs/PROJECT_PLAN.md        需求、架构、数据模型、里程碑与风险
 └─ docs/adr/                   关键取舍的决策记录
 ```
@@ -85,6 +94,7 @@ BiliFlow.slnx
 - `App` 中只有组合根 `Program.cs` 可以引用 `BiliFlow.Infrastructure`。
 - 不硬编码 B 站清晰度档位：可选清晰度/编码全部来自 yt-dlp 的 format 列表，代码中不存在会员等级分支。
 - 进程取消 = 终止整棵进程树 + 有界等待；进度只解析 yt-dlp 的机器可读 JSON 模板，不解析终端文本。详见 [docs/adr/0002-process-cancel-and-progress.md](docs/adr/0002-process-cancel-and-progress.md)。
+- 下载产物路径以 `--print-to-file after_move:filepath` 为准，回退到目录扫描；默认不覆盖、默认续传、取消默认保留 `.part`。详见 [docs/adr/0003-download-artifact-and-partial-files.md](docs/adr/0003-download-artifact-and-partial-files.md)。
 
 `tests/BiliFlow.Tests/Architecture/ArchitectureTests.cs` 会扫描源码文本校验以上约定，违反即构建失败。
 

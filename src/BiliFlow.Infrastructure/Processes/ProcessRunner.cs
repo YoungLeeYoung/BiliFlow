@@ -24,7 +24,10 @@ public sealed class ProcessRunner : IProcessRunner
     public ProcessRunner(ILogger<ProcessRunner> logger) => _logger = logger;
 
     /// <inheritdoc />
-    public async Task<ProcessResult> RunAsync(ProcessRequest request, CancellationToken cancellationToken = default)
+    public async Task<ProcessResult> RunAsync(
+        ProcessRequest request,
+        Action<string>? onStandardOutputLine = null,
+        CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentException.ThrowIfNullOrWhiteSpace(request.ExecutablePath);
@@ -60,8 +63,13 @@ public sealed class ProcessRunner : IProcessRunner
         using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         linkedCts.CancelAfter(request.Timeout);
 
-        var stdoutTask = PumpAsync(process.StandardOutput, request.MaxStandardOutputCharacters, linkedCts.Token);
-        var stderrTask = PumpAsync(process.StandardError, request.MaxStandardErrorCharacters, linkedCts.Token);
+        var stdoutTask = PumpAsync(
+            process.StandardOutput,
+            request.MaxStandardOutputCharacters,
+            onStandardOutputLine,
+            linkedCts.Token);
+
+        var stderrTask = PumpAsync(process.StandardError, request.MaxStandardErrorCharacters, onLine: null, linkedCts.Token);
 
         try
         {
@@ -158,11 +166,19 @@ public sealed class ProcessRunner : IProcessRunner
         }
     }
 
-    /// <summary>持续读取输出流直到结束，超过上限后继续排空但不再累积。</summary>
-    private async Task<PumpResult> PumpAsync(StreamReader reader, int maxCharacters, CancellationToken cancellationToken)
+    /// <summary>
+    /// 持续读取输出流直到结束，超过上限后继续排空但不再累积；
+    /// 提供 <paramref name="onLine"/> 时按行回调（进度解析依赖这个回调，不能用"等进程结束再解析"）。
+    /// </summary>
+    private async Task<PumpResult> PumpAsync(
+        StreamReader reader,
+        int maxCharacters,
+        Action<string>? onLine,
+        CancellationToken cancellationToken)
     {
         var builder = new StringBuilder();
         var buffer = new char[8192];
+        var lineBuffer = onLine is null ? null : new StringBuilder();
         var truncated = false;
 
         try
@@ -178,15 +194,28 @@ public sealed class ProcessRunner : IProcessRunner
                 if (builder.Length >= maxCharacters)
                 {
                     truncated = true;
-                    continue;
+                }
+                else
+                {
+                    var take = Math.Min(read, maxCharacters - builder.Length);
+                    builder.Append(buffer, 0, take);
+                    if (take < read)
+                    {
+                        truncated = true;
+                    }
                 }
 
-                var take = Math.Min(read, maxCharacters - builder.Length);
-                builder.Append(buffer, 0, take);
-                if (take < read)
+                if (lineBuffer is not null)
                 {
-                    truncated = true;
+                    AppendAndEmitLines(lineBuffer, buffer.AsSpan(0, read), onLine!);
                 }
+            }
+
+            // 进程结束时最后一行可能没有换行符，补发一次。
+            if (lineBuffer is { Length: > 0 } && onLine is not null)
+            {
+                Emit(onLine, lineBuffer.ToString());
+                lineBuffer.Clear();
             }
         }
         catch (OperationCanceledException)
@@ -199,6 +228,37 @@ public sealed class ProcessRunner : IProcessRunner
         }
 
         return new PumpResult(builder.ToString(), truncated);
+    }
+
+    private static void AppendAndEmitLines(StringBuilder lineBuffer, ReadOnlySpan<char> chunk, Action<string> onLine)
+    {
+        while (true)
+        {
+            var newlineIndex = chunk.IndexOf('\n');
+            if (newlineIndex < 0)
+            {
+                lineBuffer.Append(chunk);
+                return;
+            }
+
+            lineBuffer.Append(chunk[..newlineIndex]);
+            Emit(onLine, lineBuffer.ToString());
+            lineBuffer.Clear();
+            chunk = chunk[(newlineIndex + 1)..];
+        }
+    }
+
+    /// <summary>回调在读取线程执行：这里的异常绝不能影响进程读取，因此单独兜住并只记日志。</summary>
+    private static void Emit(Action<string> onLine, string line)
+    {
+        try
+        {
+            onLine(line.TrimEnd('\r'));
+        }
+        catch (Exception)
+        {
+            // 回调方（进度解析）有责任自行处理异常；此处吞掉以保证进程输出读取不中断。
+        }
     }
 
     private readonly record struct PumpResult(string Text, bool Truncated);

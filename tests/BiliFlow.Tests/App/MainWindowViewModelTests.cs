@@ -72,6 +72,8 @@ public sealed class MainWindowViewModelTests
                 new FakeVideoMetadataProvider(),
                 new FakeCoverImageLoader(),
                 new InMemorySettingsService(),
+                new TestAppPaths(Path.Combine(Path.GetTempPath(), "biliflow-tests")),
+                TestDownloads.CreateViewModel(),
                 NullLogger<ProbeViewModel>.Instance),
             new QueueViewModel(),
             new HistoryViewModel(),

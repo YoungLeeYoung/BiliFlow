@@ -20,6 +20,7 @@ namespace BiliFlow.Tests.Integration;
 ///   dotnet test --filter "FullyQualifiedName~YtDlpLiveTests"
 /// </code>
 /// </summary>
+[Collection(LiveIntegrationGroup.Name)]
 public sealed class YtDlpLiveTests(ITestOutputHelper output)
 {
     [Fact]
@@ -233,6 +234,8 @@ public sealed class YtDlpLiveTests(ITestOutputHelper output)
         provider,
         new FakeCoverImageLoader(),
         new InMemorySettingsService(),
+        new TestAppPaths(Path.Combine(Path.GetTempPath(), "biliflow-live")),
+        TestDownloads.CreateViewModel(),
         NullLogger<ProbeViewModel>.Instance);
 
     private static HashSet<int> YtDlpProcessIds()

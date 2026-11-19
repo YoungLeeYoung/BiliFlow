@@ -30,6 +30,15 @@ public static class YtDlpErrorClassifier
             return AppError.ToolMissingFfmpeg;
         }
 
+        // 合并/后处理失败：yt-dlp 会打印 "ERROR: Postprocessing:" 或 "ffmpeg exited with code"。
+        if (Contains(text, "Postprocessing:")
+            || Contains(text, "ffmpeg exited with code")
+            || Contains(text, "Conversion failed")
+            || Contains(text, "Error opening output file"))
+        {
+            return AppError.MergeFailed;
+        }
+
         if (Contains(text, "Requested format is not available")
             || Contains(text, "format is not available")
             || Contains(text, "No video formats found"))

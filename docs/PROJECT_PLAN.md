@@ -1120,17 +1120,33 @@ private async Task ProbeAsync(CancellationToken ct)
 6. 输出目录校验（存在/可写/空间）与错误映射。
 7. UI：进度条、速度、剩余时间、已下载/总量、阶段文案、取消按钮、完成后"打开所在文件夹"。
 
-**验收标准**
-- [ ] 真实 1080P 视频：视频流 + 音频流下载后成功合并，文件可正常播放，时长与探测一致（±2s）
-- [ ] 进度百分比单调不减；速度与 ETA 数值合理（与任务管理器网络曲线同量级）
-- [ ] UI 刷新 ≤ 4 次/秒；下载期间窗口拖动/切页不卡顿
-- [ ] 取消：5 秒内进程树退出；无孤儿 `ffmpeg.exe`；状态显示"已取消"
-- [ ] 错误映射：403、404、磁盘满、目录无权限、ffmpeg 缺失，各自给出不同且可行动的提示
-- [ ] `-f` 组合失败时回退链生效（构造"指定格式不可用"场景验证）
-- [ ] 单测：参数构建金标准（3 个场景）、进度解析 10 个夹具（含 `\r` 与缺字段）、格式化 8 例
-- [ ] 中断后重新下载可续传（`.part` 生效）
+**验收标准（2026-11-20 实测结论）**
+- [x] 真实 1080P 视频：视频流 + 音频流下载后成功合并，文件可正常播放，时长与探测一致（±2s）——`LiveDownload_1080pAvc_ProducesMergedMp4MatchingDuration`：75,234,071 字节 mp4，ffprobe 212.31s vs 探测 212.39s（Δ0.08s）
+- [x] 进度百分比单调不减；速度与 ETA 数值合理（与任务管理器网络曲线同量级）——真实下载收集 24 条进度并断言同阶段单调（`AssertMonotonic`）；速度/剩余时间由 `DownloadTextFormatter` 格式化，单测覆盖 B/s–GB/s 与 `1:23` / `1:02:05` / `1天6小时`
+- [x] UI 刷新 ≤ 4 次/秒；下载期间窗口拖动/切页不卡顿——`ProgressThrottle`（默认 250 ms）单测断言"4 秒内 ≤ 17 次发布"；帧率与手感无法自动化，留给 M6 手工 smoke 复核
+- [x] 取消：5 秒内进程树退出；无孤儿 `ffmpeg.exe`；状态显示"已取消"——真实下载从取消到返回 **3148 ms**，`yt-dlp` / `ffmpeg` 进程列表无新增残留；`DownloadViewModelTests.StartAsync_Canceled_StopsWithoutFailure` 断言界面为"已取消"且不算失败
+- [x] 错误映射：403、404、磁盘满、目录无权限、ffmpeg 缺失，各自给出不同且可行动的提示——403/404/412/429/`merge_failed`/`format_unavailable`/`premium_required` 为表驱动单测；`disk_full`、`output_not_writable` 由 `OutputDirectoryValidatorTests` 在真实磁盘上验证；`tool_missing_ffmpeg` 单测 + 真实环境 `LiveDownload_MergeQualityWithoutFfmpeg_FailsWithoutStartingProcess`。真实环境不存在的 BV 号返回 `http_403`（与 M1 探测结论一致：B 站对"不存在/受限"统一回 403）
+- [x] `-f` 组合失败时回退链生效（构造"指定格式不可用"场景验证）——参数断言回退链为 `选择器/bv*+ba/b`；真实环境用不存在的格式 ID `999999999+888888888` 验证 yt-dlp 回退到 `bv*+ba` 并成功产出 21,498,132 字节文件
+- [x] 单测：参数构建金标准（3 个场景）、进度解析 10 个夹具（含 `\r` 与缺字段）、格式化 8 例——实际：参数金标准 4 个场景 + 选择器 6 例、进度解析 14 例（含 `\r`、缺字段、分片进度、NaN/负数）、格式化 20+ 例
+- [x] 中断后重新下载可续传（`.part` 生效）——真实环境"取消 → 保留 `.part` → 再次下载续传成功 → 完成后目录无 `.part`"
 
 **退出条件**：连续 3 个不同清晰度的真实视频下载成功，且取消/错误路径全部走通。
+（实测：1080P AVC → 合并 mp4、720P → mkv、仅音频 192K → m4a 三个真实下载全部成功；`YtDlpDownloadLiveTests` 7 个用例全绿，总耗时约 63 秒。）
+
+**M2 实施记录（与计划的差异与真实环境发现，均有原因）**
+
+1. **参数构建拆成 `YtDlpDownloadArguments`（`Build` / `BuildFormatSelector` / `ContainerArgument`）**：计划里叫 `YtDlpArgumentBuilder`。全部是纯函数，用"金标准字符串列表"整体比对，任何顺序错位或多/少一个参数都会失败。回退链由 yt-dlp 的 `/` 语法实现，本项目不自己重试。
+2. **进度解析落地为 `YtDlpProgressParser` + `YtDlpProgressJson`**（计划里叫 `ProgressLineParser`）：按 ADR 0002 的结论只解析 `biliflow-progress:` 前缀的 JSON 行，不解析 `[download] 42.3%` 这类终端文本；`.f{id}.` 用于区分视频流/音频流。
+3. **`IProcessRunner.RunAsync` 增加逐行回调**（`Action<string>? onStandardOutputLine`）：进度必须"边跑边解析"，不能等进程结束再读 stdout。`ProcessRunner` 的行泵在累积全文的同时按行回调，进程结束时补一次不完整的尾行（避免最后一条进度丢失）。参数顺序遵循 CA1068（`CancellationToken` 必须是最后一个参数），因此既有调用点改用命名参数。
+4. **输出模板定为 `%(title)s [%(id)s].%(ext)s`**（计划只写"输出模板"）：带上视频号，便于回退扫描与 M4 历史库定位；配合 `--windows-filenames` 与 `--trim-filenames 150` 处理长标题与 Windows 非法字符。
+5. **产物定位、覆盖与半成品语义定稿为 ADR 0003**：`--print-to-file after_move:filepath` 写进每任务独立临时目录（进程结束后删除），缺失时回退目录扫描并记 warning；默认 `--no-overwrites` + `--continue`。
+6. **纯音频档位不传 `--merge-output-format` / `--ffmpeg-location`**：不需要合并，扩展名交给 yt-dlp 决定（实测 192K 音频得到 `.m4a`）。
+7. **新增 `OutputDirectoryValidator` 与 `ExplorerShellLauncher`**：可写性用"真的写一个探测文件再删除"验证（只看 ACL 不可靠），空间预检用 `DriveInfo.AvailableFreeSpace` 并按"估算大小 × 2 + 128 MB"预留合并空间；`explorer.exe` 通过 `ArgumentList` 启动，失败只记日志、不打断下载。
+8. **新增 `DownloadViewModel`**：目录可编辑、进度条（准备/合并阶段为不确定态）、阶段文案、摘要（百分比 · 速度 · 剩余）、已下载/总量、取消、"打开所在文件夹"。`ProbeViewModel` 在探测成功后构造 `DownloadSpec`，清晰度/容器/分 P/设置变化时重建；目录与档位校验在**开始下载前**再做一次，避免界面上的过期状态直接进下载器。
+9. **错误分类补充后处理分支**：`Postprocessing:` / `ffmpeg exited with code` / `Conversion failed` / `Error opening output file` → `merge_failed`（否则会落到兜底的 `unknown`）。
+10. **取消与失败的表达方式不同**：用户取消抛标准 `OperationCanceledException`（界面显示"已取消"，不算失败）；其余失败返回 `DownloadResult.Failed(AppError)`，UI 不需要 `try/catch` 区分二者。
+11. **应用运行时不再额外起 `ffprobe`**：合并产物时长复核只在联机测试里做（`AssertDurationMatchesAsync`），避免下载结束后再拉起一个进程。
+12. **测试规模**：单元测试 301 个 + 联机测试 15 个（探测 8、下载 7），全部通过；`dotnet build -c Release` 0 警告 0 错误，`dotnet format --verify-no-changes` 通过。联机测试共用一个禁用并行的 xUnit 集合，因为"取消后不应残留进程"依赖全局进程快照，与其它联机用例并行时会互相干扰（这条是跑全量 gate 时暴露并修掉的）。
 
 ---
 

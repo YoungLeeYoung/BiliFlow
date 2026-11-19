@@ -226,6 +226,8 @@ public sealed class ProbeViewModelTests
             provider ?? new FakeVideoMetadataProvider { Next = BuildMetadata() },
             coverLoader ?? new FakeCoverImageLoader(),
             settings ?? new InMemorySettingsService(),
+            new TestAppPaths(Path.Combine(Path.GetTempPath(), "biliflow-tests")),
+            TestDownloads.CreateViewModel(),
             NullLogger<ProbeViewModel>.Instance);
 
     private static VideoMetadata BuildMetadata() => new()

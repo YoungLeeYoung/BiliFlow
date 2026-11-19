@@ -90,6 +90,7 @@ internal static class Program
         builder.Services.AddSingleton(levelSwitch);
 
         builder.Services.AddSingleton<MainWindowViewModel>();
+        builder.Services.AddTransient<DownloadViewModel>();
         builder.Services.AddTransient<ProbeViewModel>();
         builder.Services.AddTransient<QueueViewModel>();
         builder.Services.AddTransient<HistoryViewModel>();

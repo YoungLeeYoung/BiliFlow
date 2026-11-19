@@ -146,6 +146,79 @@
                           MinWidth="220" />
             </StackPanel>
 
+            <Border IsVisible="{Binding HasResult}"
+                    BorderThickness="1"
+                    CornerRadius="8"
+                    Padding="16"
+                    BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}">
+                <StackPanel Spacing="12">
+                    <TextBlock Text="下载" FontSize="16" FontWeight="SemiBold" />
+
+                    <StackPanel Spacing="6">
+                        <TextBlock Text="输出目录" FontWeight="SemiBold" FontSize="13" />
+                        <Grid ColumnDefinitions="*,Auto">
+                            <TextBox Grid.Column="0"
+                                     Text="{Binding Download.DirectoryPath}"
+                                     Height="34"
+                                     VerticalContentAlignment="Center"
+                                     PlaceholderText="下载目录（绝对路径）" />
+                            <Button Grid.Column="1"
+                                    Content="打开目录"
+                                    Command="{Binding Download.OpenFolderCommand}"
+                                    Height="34"
+                                    Padding="16,0"
+                                    Margin="8,0,0,0" />
+                        </Grid>
+                    </StackPanel>
+
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Button Content="开始下载"
+                                Command="{Binding Download.StartCommand}"
+                                Height="36"
+                                Padding="24,0" />
+                        <Button Content="取消下载"
+                                Command="{Binding Download.StartCancelCommand}"
+                                IsVisible="{Binding Download.IsDownloading}"
+                                Height="36"
+                                Padding="20,0" />
+                        <Button Content="打开所在文件夹"
+                                Command="{Binding Download.OpenFolderCommand}"
+                                IsVisible="{Binding Download.HasCompleted}"
+                                Height="36"
+                                Padding="20,0" />
+                    </StackPanel>
+
+                    <StackPanel Spacing="6" IsVisible="{Binding Download.IsProgressVisible}">
+                        <ProgressBar Value="{Binding Download.ProgressValue}"
+                                     Maximum="100"
+                                     IsIndeterminate="{Binding Download.IsProgressIndeterminate}"
+                                     Height="8" />
+                        <TextBlock Text="{Binding Download.PhaseText}" FontWeight="SemiBold" />
+                        <StackPanel Orientation="Horizontal" Spacing="16">
+                            <TextBlock Text="{Binding Download.SummaryText}" Opacity="0.8" />
+                            <TextBlock Text="{Binding Download.BytesText}" Opacity="0.6" />
+                        </StackPanel>
+                    </StackPanel>
+
+                    <TextBlock Text="{Binding Download.ResultText}"
+                               IsVisible="{Binding Download.HasCompleted}"
+                               TextWrapping="Wrap"
+                               Foreground="#2E7D32" />
+
+                    <TextBlock Text="{Binding Download.FailureText}"
+                               IsVisible="{Binding Download.HasFailure}"
+                               TextWrapping="Wrap"
+                               Foreground="#D64545" />
+
+                    <Border IsVisible="{Binding Download.HasWarning}"
+                            Background="#33C9A227"
+                            CornerRadius="6"
+                            Padding="12,8">
+                        <TextBlock Text="{Binding Download.WarningText}" TextWrapping="Wrap" />
+                    </Border>
+                </StackPanel>
+            </Border>
+
         </StackPanel>
     </ScrollViewer>
 </UserControl>

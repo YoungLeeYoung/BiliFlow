@@ -15,6 +15,9 @@ public sealed record QualityOption
     /// <summary>帧率；未知时为空。</summary>
     public double? Fps { get; init; }
 
+    /// <summary>编码族名称，例如 <c>AVC</c> / <c>HEVC</c> / <c>AV1</c>；纯音频档位为空。</summary>
+    public string? Codec { get; init; }
+
     /// <summary>预估总大小（字节）；未知时为空。</summary>
     public long? EstimatedSizeBytes { get; init; }
 

@@ -129,7 +129,7 @@ public sealed partial class ToolchainService : IToolchainService
                         Arguments = arguments,
                         Timeout = VersionTimeout,
                     },
-                    cancellationToken)
+                    cancellationToken: cancellationToken)
                 .ConfigureAwait(false);
 
             if (!result.Succeeded)
