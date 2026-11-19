@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    BiliFlow.Tests：单元测试与架构约束测试。
+    Architecture/ 下的测试会扫描源码文本，用来守住分层依赖规则。
+  -->
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="coverlet.collector" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+    <PackageReference Include="Shouldly" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\BiliFlow.App\BiliFlow.App.csproj" />
+    <ProjectReference Include="..\..\src\BiliFlow.Core\BiliFlow.Core.csproj" />
+    <ProjectReference Include="..\..\src\BiliFlow.Infrastructure\BiliFlow.Infrastructure.csproj" />
+  </ItemGroup>
+
+</Project>

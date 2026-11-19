@@ -1,0 +1,42 @@
+﻿<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:BiliFlow.App.ViewModels"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             mc:Ignorable="d" d:DesignWidth="800" d:DesignHeight="600"
+             x:Class="BiliFlow.App.Views.SettingsView"
+             x:DataType="vm:SettingsViewModel">
+
+    <ScrollViewer>
+        <StackPanel Spacing="18" MaxWidth="720" HorizontalAlignment="Left">
+
+            <StackPanel Spacing="4">
+                <TextBlock Text="设置" FontSize="24" FontWeight="SemiBold" />
+                <TextBlock Text="设置保存在 %APPDATA%\BiliFlow\settings.json，可直接编辑。" Opacity="0.7" />
+            </StackPanel>
+
+            <StackPanel Spacing="6">
+                <TextBlock Text="下载目录" FontWeight="SemiBold" />
+                <TextBox Text="{Binding DownloadDirectory}" Height="36" VerticalContentAlignment="Center" />
+                <TextBlock Text="目录不存在时会自动创建；不可写时会在下载前给出提示。" Opacity="0.6" FontSize="12" />
+            </StackPanel>
+
+            <StackPanel Spacing="6">
+                <TextBlock Text="同时下载任务数" FontWeight="SemiBold" />
+                <ComboBox ItemsSource="{Binding ConcurrencyOptions}"
+                          SelectedItem="{Binding MaxConcurrentDownloads}"
+                          Width="120"
+                          HorizontalAlignment="Left" />
+                <TextBlock Text="取值范围 1–8，默认 2。" Opacity="0.6" FontSize="12" />
+            </StackPanel>
+
+            <StackPanel Orientation="Horizontal" Spacing="12">
+                <Button Content="保存" Command="{Binding SaveCommand}" Padding="20,0" Height="36" />
+                <TextBlock Text="{Binding StatusMessage}"
+                           IsVisible="{Binding HasStatus}"
+                           VerticalAlignment="Center"
+                           Opacity="0.75" />
+            </StackPanel>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

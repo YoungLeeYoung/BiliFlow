@@ -1,0 +1,51 @@
+## .NET / Visual Studio
+bin/
+obj/
+[Dd]ebug/
+[Rr]elease/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+.vs/
+*.binlog
+TestResults/
+[Tt]est[Rr]esult*/
+*.trx
+*.coverage
+*.coveragexml
+coverage*.json
+coverage*.xml
+coverage*.info
+
+## Rider / VS Code
+.idea/
+.vscode/
+
+## Build / publish output
+publish/
+artifacts/
+*.nupkg
+*.snupkg
+
+## OS
+Thumbs.db
+desktop.ini
+.DS_Store
+
+## Local app data (dev safety net: never commit runtime state)
+*.log
+logs/
+data/
+history.db
+history.db-*
+history.db.bak.*
+settings.json
+settings.bad.*.json
+cookies.txt
+
+## Tools (user-provided binaries must not be committed)
+tools/
+yt-dlp.exe
+ffmpeg.exe
+ffprobe.exe

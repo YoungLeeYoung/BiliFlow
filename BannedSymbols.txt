@@ -1,0 +1,7 @@
+﻿# BannedApiAnalyzers 规则表（RS0030）
+# 格式：<文档注释 ID>;<提示信息>
+# 仅禁止"绕过架构边界"的具体成员，不禁止类型本身——Infrastructure.Processes 需要 new Process()。
+
+P:System.Diagnostics.ProcessStartInfo.Arguments;必须使用 ProcessStartInfo.ArgumentList 逐项传参，禁止拼接命令行字符串（防止注入与转义问题）。
+M:System.Diagnostics.Process.Start(System.String);请通过 BiliFlow.Infrastructure.Processes.IProcessRunner 启动进程。
+M:System.Diagnostics.Process.Start(System.String,System.String);请通过 BiliFlow.Infrastructure.Processes.IProcessRunner 启动进程。

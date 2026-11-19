@@ -1,0 +1,12 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    BiliFlow.Core：领域模型、接口与业务服务。
+    依赖规则：本层只依赖 BCL，禁止引用 UI、数据库、日志、进程相关包。
+  -->
+  <PropertyGroup>
+    <RootNamespace>BiliFlow.Core</RootNamespace>
+    <AssemblyName>BiliFlow.Core</AssemblyName>
+  </PropertyGroup>
+
+</Project>

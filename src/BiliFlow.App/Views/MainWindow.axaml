@@ -1,0 +1,39 @@
+﻿<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:BiliFlow.App.ViewModels"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        mc:Ignorable="d" d:DesignWidth="1100" d:DesignHeight="720"
+        x:Class="BiliFlow.App.Views.MainWindow"
+        x:DataType="vm:MainWindowViewModel"
+        Icon="/Assets/avalonia-logo.ico"
+        FontFamily="Inter, Microsoft YaHei UI, Segoe UI"
+        Title="BiliFlow"
+        Width="1100" Height="720" MinWidth="900" MinHeight="600">
+
+    <Grid ColumnDefinitions="220,*">
+
+        <Border Grid.Column="0" Padding="12,18"
+                BorderThickness="0,0,1,0"
+                BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}">
+            <DockPanel>
+                <StackPanel DockPanel.Dock="Top" Margin="8,0,8,20" Spacing="2">
+                    <TextBlock Text="BiliFlow" FontSize="20" FontWeight="SemiBold" />
+                    <TextBlock Text="B 站视频下载管理器" FontSize="11" Opacity="0.6" />
+                </StackPanel>
+
+                <ListBox ItemsSource="{Binding NavItems}"
+                         SelectedItem="{Binding SelectedNav}"
+                         Background="Transparent">
+                    <ListBox.ItemTemplate>
+                        <DataTemplate x:DataType="vm:NavItemViewModel">
+                            <TextBlock Text="{Binding Title}" FontSize="14" Padding="4,6" />
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+            </DockPanel>
+        </Border>
+
+        <ContentControl Grid.Column="1" Content="{Binding CurrentPage}" Margin="24" />
+    </Grid>
+</Window>

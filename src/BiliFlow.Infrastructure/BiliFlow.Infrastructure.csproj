@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    BiliFlow.Infrastructure：yt-dlp、FFmpeg、设置与（后续）SQLite 的具体实现。
+    依赖规则：只引用 Core；禁止引用 Avalonia。
+  -->
+  <PropertyGroup>
+    <RootNamespace>BiliFlow.Infrastructure</RootNamespace>
+    <AssemblyName>BiliFlow.Infrastructure</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" />
+    <PackageReference Include="Microsoft.Extensions.Logging" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
+    <PackageReference Include="Serilog" />
+    <PackageReference Include="Serilog.Sinks.Console" />
+    <PackageReference Include="Serilog.Sinks.File" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\BiliFlow.Core\BiliFlow.Core.csproj" />
+  </ItemGroup>
+
+</Project>

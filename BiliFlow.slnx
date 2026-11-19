@@ -1,0 +1,10 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/BiliFlow.App/BiliFlow.App.csproj" />
+    <Project Path="src/BiliFlow.Core/BiliFlow.Core.csproj" />
+    <Project Path="src/BiliFlow.Infrastructure/BiliFlow.Infrastructure.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/BiliFlow.Tests/BiliFlow.Tests.csproj" />
+  </Folder>
+</Solution>

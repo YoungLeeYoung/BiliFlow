@@ -1,0 +1,93 @@
+﻿# BiliFlow 代码风格与编译期规则
+# 说明：本仓库开启 TreatWarningsAsErrors + EnforceCodeStyleInBuild，
+#       因此此处的 severity 设置会直接影响编译是否通过。每条降级都注明原因。
+
+root = true
+
+[*]
+charset = utf-8-bom
+end_of_line = crlf
+insert_final_newline = true
+indent_style = space
+indent_size = 4
+trim_trailing_whitespace = true
+
+[*.{json,jsonc,yml,yaml,props,targets,csproj,axaml,xml,config}]
+indent_size = 2
+
+[*.md]
+trim_trailing_whitespace = false
+charset = utf-8
+
+[*.ps1]
+indent_size = 4
+charset = utf-8-bom
+
+[*.cs]
+# --- 语言风格 ---
+csharp_style_namespace_declarations = file_scoped:warning
+csharp_style_var_for_built_in_types = false:suggestion
+csharp_style_var_when_type_is_apparent = true:suggestion
+csharp_style_expression_bodied_methods = when_on_single_line:suggestion
+csharp_style_expression_bodied_properties = true:suggestion
+csharp_style_prefer_pattern_matching = true:suggestion
+csharp_style_prefer_switch_expression = true:suggestion
+csharp_style_throw_expression = true:suggestion
+csharp_prefer_braces = true:suggestion
+csharp_using_directive_placement = outside_namespace:warning
+dotnet_sort_system_directives_first = true
+dotnet_separate_import_directive_groups = false
+
+# --- 命名 ---
+dotnet_naming_rule.interfaces_start_with_i.severity = warning
+dotnet_naming_rule.interfaces_start_with_i.symbols = interfaces
+dotnet_naming_rule.interfaces_start_with_i.style = i_prefixed
+dotnet_naming_symbols.interfaces.applicable_kinds = interface
+dotnet_naming_style.i_prefixed.required_prefix = I
+dotnet_naming_style.i_prefixed.capitalization = pascal_case
+
+# 注意：多个命名规则会同时作用于同一个字段（不是"最后一条获胜"），
+# 因此规则之间必须互斥。这里只约束 const / static 字段；
+# 实例私有字段统一使用 _camelCase，属人工约定（见 README 的贡献约定），不设分析器规则。
+
+# 私有常量：按 .NET 惯例使用 PascalCase。
+dotnet_naming_rule.private_constants_pascal.severity = warning
+dotnet_naming_rule.private_constants_pascal.symbols = private_constants
+dotnet_naming_rule.private_constants_pascal.style = pascal_case
+dotnet_naming_symbols.private_constants.applicable_kinds = field
+dotnet_naming_symbols.private_constants.applicable_accessibilities = private
+dotnet_naming_symbols.private_constants.required_modifiers = const
+
+# 私有静态只读字段（如正则、序列化选项）：同样使用 PascalCase。
+dotnet_naming_rule.private_static_readonly_pascal.severity = warning
+dotnet_naming_rule.private_static_readonly_pascal.symbols = private_static_readonly
+dotnet_naming_rule.private_static_readonly_pascal.style = pascal_case
+dotnet_naming_symbols.private_static_readonly.applicable_kinds = field
+dotnet_naming_symbols.private_static_readonly.applicable_accessibilities = private
+dotnet_naming_symbols.private_static_readonly.required_modifiers = static, readonly
+
+# --- 分析器：有意降级（每条都有理由）---
+# CA1303：UI 文案为中文且集中在 ViewModel/资源文件，不走 LocalizableStrings 模式。
+dotnet_diagnostic.CA1303.severity = none
+# CA1848：使用 ILogger 扩展方法编写日志，不引入 LoggerMessage 源生成器（M0 规模不需要）。
+dotnet_diagnostic.CA1848.severity = none
+# CA2007：ConfigureAwait 由人工约定（Core/Infrastructure 必须加，App 不加），
+#         分析器无法区分程序集，故降级为建议。
+dotnet_diagnostic.CA2007.severity = suggestion
+# CA1062：公共 API 的参数校验由调用链契约保证（TryParse 模式），不逐方法抛 ArgumentNullException。
+dotnet_diagnostic.CA1062.severity = none
+# IDE0058：允许忽略未被使用的表达式返回值（如 ValueTask 的丢弃场景）。
+dotnet_diagnostic.IDE0058.severity = none
+# CA1031：允许在"进程/IO 边界"捕获 Exception 并转换为领域错误（有日志与分类）。
+dotnet_diagnostic.CA1031.severity = suggestion
+
+# --- 测试项目 ---
+# 测试方法名采用 Method_Scenario_Expectation 约定，下划线是有意为之。
+[tests/**/*.cs]
+dotnet_diagnostic.CA1707.severity = none
+dotnet_diagnostic.CA2007.severity = none
+dotnet_diagnostic.CA1062.severity = none
+
+# YAML/JSON 保持无 BOM，避免少数工具解析异常。
+[*.{yml,yaml,json}]
+charset = utf-8
