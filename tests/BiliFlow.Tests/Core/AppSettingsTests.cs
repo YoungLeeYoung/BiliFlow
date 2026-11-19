@@ -45,4 +45,17 @@ public sealed class AppSettingsTests
         settings.CookiesFilePath.ShouldBeNull();
         settings.SchemaVersion.ShouldBe(AppSettings.CurrentSchemaVersion);
     }
+
+    [Fact]
+    public void Normalized_TrimsToolPathsAndBlanksEmptyOnes()
+    {
+        var settings = new AppSettings
+        {
+            YtDlpPath = "  C:\\tools\\yt-dlp.exe  ",
+            FfmpegPath = "   ",
+        }.Normalized(Fallback);
+
+        settings.YtDlpPath.ShouldBe(@"C:\tools\yt-dlp.exe");
+        settings.FfmpegPath.ShouldBeNull();
+    }
 }

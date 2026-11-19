@@ -6,8 +6,8 @@ namespace BiliFlow.Core.Services;
 
 /// <summary>
 /// B 站视频链接解析（纯函数、无网络、无进程）。
-/// 当前支持：BV 号、av 号、<c>www/m.bilibili.com/video/...</c> 页面地址、<c>?p=N</c> 分 P 参数。
-/// 短链（b23.tv）需跳转解析，留待 M1 处理，此处明确拒绝而不是猜测。
+/// 支持：BV 号、av 号、<c>www/m.bilibili.com/video/...</c> 页面地址、<c>?p=N</c> 分 P 参数；
+/// b23.tv 等短链在这里只被识别为"需要跳转解析"，跳转由 Infrastructure 层完成。
 /// </summary>
 public static partial class BilibiliUrlParser
 {
@@ -52,7 +52,7 @@ public static partial class BilibiliUrlParser
 
         if (IsShortLinkHost(uri.Host))
         {
-            return UrlParseResult.Failure("暂不支持 b23.tv 短链，请在浏览器打开后粘贴完整视频地址。");
+            return UrlParseResult.ShortLinkFound(uri);
         }
 
         var segments = uri.AbsolutePath.Split('/', StringSplitOptions.RemoveEmptyEntries);

@@ -1,0 +1,43 @@
+{
+  "_type": "video",
+  "id": "BV1Ab411c7Xy",
+  "title": "第二集 展开",
+  "uploader": "示例UP主",
+  "duration": 420.0,
+  "thumbnail": "https://i0.hdslb.com/bfs/archive/example-cover-2.jpg",
+  "webpage_url": "https://www.bilibili.com/video/BV1Ab411c7Xy?p=2",
+  "extractor": "BiliBili",
+  "is_live": false,
+  "formats": [
+    {
+      "format_id": "30280",
+      "ext": "m4a",
+      "vcodec": "none",
+      "acodec": "mp4a.40.2",
+      "abr": 192.0,
+      "filesize": 7000000
+    },
+    {
+      "format_id": "137",
+      "ext": "mp4",
+      "vcodec": "avc1.640028",
+      "acodec": "none",
+      "width": 1920,
+      "height": 1080,
+      "fps": 60,
+      "tbr": 5200.0,
+      "filesize": 90000000
+    },
+    {
+      "format_id": "18",
+      "ext": "mp4",
+      "vcodec": "avc1.42001e",
+      "acodec": "mp4a.40.2",
+      "width": 640,
+      "height": 360,
+      "fps": 30,
+      "tbr": 600.0,
+      "filesize": 12000000
+    }
+  ]
+}

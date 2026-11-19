@@ -50,10 +50,7 @@ public sealed class JsonSettingsService : IAppSettingsService, IDisposable
 
         if (!File.Exists(file))
         {
-            // CA1873：file 是已求值的局部路径字符串，不存在额外计算开销。
-#pragma warning disable CA1873
             _logger.LogInformation("设置文件不存在，使用默认设置。路径：{Path}", file);
-#pragma warning restore CA1873
             return Publish(new AppSettings().Normalized(_paths.DefaultDownloadDirectory));
         }
 
@@ -118,10 +115,7 @@ public sealed class JsonSettingsService : IAppSettingsService, IDisposable
             }
 
             File.Move(temporary, file, overwrite: true);
-            // CA1873：同 LoadAsync，file 已是求值后的局部字符串。
-#pragma warning disable CA1873
             _logger.LogInformation("设置已保存：{Path}", file);
-#pragma warning restore CA1873
             Publish(normalized);
         }
         finally

@@ -1,6 +1,7 @@
 ﻿using Avalonia.Controls;
 using BiliFlow.App.ViewModels;
 using BiliFlow.Tests.Fakes;
+using Microsoft.Extensions.Logging.Abstractions;
 using Shouldly;
 
 namespace BiliFlow.Tests.App;
@@ -67,7 +68,11 @@ public sealed class MainWindowViewModelTests
 
     private static MainWindowViewModel CreateViewModel()
         => new(
-            new ProbeViewModel(),
+            new ProbeViewModel(
+                new FakeVideoMetadataProvider(),
+                new FakeCoverImageLoader(),
+                new InMemorySettingsService(),
+                NullLogger<ProbeViewModel>.Instance),
             new QueueViewModel(),
             new HistoryViewModel(),
             new SettingsViewModel(new InMemorySettingsService()),

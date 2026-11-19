@@ -1,4 +1,4 @@
-# BiliFlow 项目规划书
+﻿# BiliFlow 项目规划书
 
 | 项目 | 内容 |
 | --- | --- |
@@ -1072,17 +1072,38 @@ private async Task ProbeAsync(CancellationToken ct)
 7. UI：粘贴框（自动识别）、信息卡（封面/标题/UP/时长）、分 P 列表、清晰度下拉、容器选择。
 8. 封面加载：`HttpClient` 带 `Referer: https://www.bilibili.com/`，磁盘缓存。
 
-**验收标准**
-- [ ] 真实链接：BV、av、`b23.tv` 短链、`?p=3`、`m.bilibili.com` 均能正确解析
-- [ ] 非法输入（优酷链接、纯文字、空串）不启动任何进程，给出行内错误
-- [ ] 多 P 视频列出全部分 P，标题与序号正确
-- [ ] 清晰度下拉项**全部**来自 `formats[]`；移除不可用项；按分辨率降序
-- [ ] 同一视频在"未登录"与"提供 cookies"两种情况下，选项差异由 yt-dlp 返回决定，代码中无分支判断会员等级
-- [ ] 探测过程可取消，取消后 2 秒内进程退出（任务管理器无残留）
-- [ ] 单测：URL 解析 ≥ 20 例（表驱动）、JSON 映射 3 个夹具、格式派生 5 例（含无 height、仅混合流、Dolby/HDR）
-- [ ] 断网时有明确提示，不出现未处理异常
+**验收标准（2026-11-19 实测结论）**
+- [x] 真实链接：BV、av、`b23.tv` 短链、`?p=3`、`m.bilibili.com` 均能正确解析（BV / av / `?p=N` 为纯函数表驱动测试；短链与 `?p=2` 由真实环境测试 `YtDlpLiveTests` 验证：`https://b23.tv/BV1GJ411x7h7` → `BV1GJ411x7h7`，`av170001` → `BV17x411w7KC`）
+- [x] 非法输入（优酷链接、纯文字、空串）不启动任何进程，给出行内错误（`ProbeViewModelTests.AnalyzeAsync_InvalidInput_ShowsErrorAndRunsNoProbe` 断言 `RequestedUrls` 为空）
+- [x] 多 P 视频列出全部分 P，标题与序号正确（真实环境：`BV17x411w7KC` 列出 10 P，选中 P2 后标题回填为 `Imash li surce`）
+- [x] 清晰度下拉项**全部**来自 `formats[]`；移除不可用项；按分辨率降序（`FormatCatalogBuilder` + 真实环境断言排序；代码中不存在任何清晰度常量）
+- [x] 同一视频在"未登录"与"提供 cookies"两种情况下，选项差异由 yt-dlp 返回决定，代码中无分支判断会员等级（实测：匿名下载时 yt-dlp 自己提示 `Format(s) 1080P ... are missing; you have to become a premium member`，本项目只透传 `--cookies` 参数，不做任何等级判断）
+- [x] 探测过程可取消，取消后 2 秒内进程退出（任务管理器无残留）（`ProcessRunnerTests` 断言 <5s 且无残留 `PING`；真实环境 `LiveProbe_Cancellation_KillsYtDlpAndLeavesNoProcess` 断言无残留 `yt-dlp`）
+- [x] 单测：URL 解析 ≥ 20 例（表驱动）、JSON 映射 3 个夹具、格式派生 5 例（含无 height、仅混合流、Dolby/HDR）（实际：URL 解析 24 例、yt-dlp 夹具 7 个、格式派生 9 例）
+- [x] 断网时有明确提示，不出现未处理异常（`YtDlpErrorClassifier` 单测覆盖断网/412/403/404/超时文案；超时与"可执行文件缺失"在探测层分别映射为 `network_timeout` 与 `tool_missing_ytdlp`）
 
 **退出条件**：粘贴任意合法 B 站单视频链接，3 秒内看到信息与动态清晰度列表。
+（实测三次：**3039 / 3149 / 3256 ms**，中位数 3.1 s；分 P 列表 2.9 s，分 P 详情 2.9 s。已确认瓶颈在 yt-dlp 启动 + B 站约 3 次接口往返，单 P 路径只调用一次进程、代码侧无多余请求；工具链探测结果已缓存，见实施记录第 6 条。重复探测同一视频的加速（元数据缓存）留给 M3/M4。）
+
+**M1 实施记录（与计划的差异与真实环境发现，均有原因）**
+
+1. **真实环境反直觉行为（已修正实现）**
+   - **带 `?p=N` 的地址不能用来列分 P**：yt-dlp 对 `...?p=2` 返回的是"该 P 的视频对象"（`_type=video`），不是播放列表。因此分 P 列表一律用**去掉 `?p=` 的地址** + `--flat-playlist` 探测，再单独探测目标 P。单 P 视频仍然只需一次进程调用。
+   - **`--flat-playlist` 的条目不含标题与时长**：实测条目只有 `_type` / `ie_key` / `url`。因此分 P 先以 `Pn` 占位，选中某 P 后用该 P 的探测结果回填标题（`PartTitleNormalizer`），不编造时长。
+   - **分 P 视频的 `id` 带后缀**：形如 `BV17x411w7KC_p2`，不能直接当 BV 号解析（`_pN` 后缀由 `TryParsePartId` 处理，并从 `webpage_url`/`?p=` 校验分 P 号）。
+   - **没有 `filesize`，只有 `filesize_approx`**：大小取 `filesize ?? filesize_approx`；两者都没有时显示"大小未知"，不显示 0。
+   - **封面是 `http://`**：封面加载同时接受 http 与 https，并带 `Referer: https://www.bilibili.com/`（图床防盗链）。
+2. **分 P / 合集判定改为"按条目 URL 里的视频号"**：条目没有 `id`，只能用 `url` 判断；同一视频号 = 分 P，多个视频号 = 合集（友好拒绝）。这条规则不依赖任何 B 站页面结构。
+3. **取消语义与进度模板已定稿**：见 `docs/adr/0002-process-cancel-and-progress.md`。关键实测：`--progress-template` 的第一个 `download:` 是**类型前缀**、不会被输出，因此 M2 必须写成 `download:<字面量>%(progress)j`，且 `_percent` 是 0–1 小数、`speed` 早期为 `null`。
+4. **`TOOLCHAIN` 提前于计划**：计划把工具链检测放在 M1 任务 3，实际与进程层同时落地，因为探测功能没有 yt-dlp 就跑不起来。`ToolchainService` 查找顺序：设置里的手动路径 → `%LOCALAPPDATA%\BiliFlow\tools` → `PATH` → winget/scoop/Chocolatey shim 目录；只检测与提示，不代替用户安装。
+5. **新增 `IExecutableSearchPaths` 抽象**：为了能在测试里确定性地覆盖"找不到工具"分支，而不去改进程级 `PATH` 环境变量（会污染并行测试）。
+6. **工具链探测结果缓存**：`IToolchainService.LastKnown` 由 `ToolchainService` 内部缓存，探测时不再每次都跑 `--version`（这是退出条件能稳定落在 3 秒内的原因之一）。
+7. **CA1873 全局降级**：M0 的两处按行 `#pragma` 改为在 `.editorconfig` 中把 `CA1873` 降为 `suggestion`，理由：.NET 10 SDK 会把"已求值的局部标量变量"判为昂贵参数，属于持续误报；`TreatWarningsAsErrors` 仍然守住真正的警告。
+8. **yt-dlp 获取方式**：不提交二进制，新增 `build/fetch-yt-dlp.ps1`（断点续传 + 官方 `SHA2-256SUMS` 校验 + 已完整则跳过），`tools/` 在 `.gitignore` 中。实测下载 23,575,744 字节、SHA-256 `f5389d36…177a7d`、版本 `2026.10.26`。
+9. **真实环境测试单独成组**：`tests/BiliFlow.Tests/Integration/YtDlpLiveTests.cs` 会调用真实 yt-dlp 与真实网络；找不到 `tools/yt-dlp.exe` 时自动跳过（输出原因），因此 CI 与无网环境不会红。本地已全部通过（8 个用例，含"真实 ViewModel 链路"与"切换分 P 后回填标题"）。
+10. **计划中未在本里程碑做的两项**：`FormatSelectionPolicy`（M2 需要真正"选格式"时落地）与封面**磁盘缓存**（M2/M4 与下载目录一起处理）。当前封面仅内存显示，失败不影响元数据显示。
+11. **延迟实测与"两次调用是否可省"的验证**：曾评估"单 P 只做一次 `--no-playlist`、发现是多 P 再补列表调用"的优化，实测否掉了它——`--no-playlist` 对单 P 与多 P 都返回 `_type=video`，且两者的 `playlist` / `playlist_index` 字段同时存在，**没有可靠的多 P 标志**；照此优化会让多 P 视频被静默当成单 P。`--flat-playlist` 与 `--no-playlist` 耗时几乎相同（2871 ms vs 2861 ms），说明列分 P 本身不额外增加往返，因此当前的"先列表、再详情"两步法是必要的，仅多 P 视频付出第二次调用。
+12. **测试规模**：176 个测试全绿（其中真实环境 8 个），`dotnet build` 0 警告 0 错误；`dotnet format --verify-no-changes` 通过。
 
 ---
 

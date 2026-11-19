@@ -1,0 +1,25 @@
+{
+  "_type": "playlist",
+  "id": "BV17x411w7KC",
+  "title": "【MV】保加利亚妖王AZIS视频合辑",
+  "uploader": "示例UP主",
+  "webpage_url": "https://www.bilibili.com/video/BV17x411w7KC",
+  "extractor": "BiliBili",
+  "entries": [
+    {
+      "_type": "url",
+      "ie_key": "BiliBili",
+      "url": "https://www.bilibili.com/video/BV17x411w7KC?p=1"
+    },
+    {
+      "_type": "url",
+      "ie_key": "BiliBili",
+      "url": "https://www.bilibili.com/video/BV17x411w7KC?p=2"
+    },
+    {
+      "_type": "url",
+      "ie_key": "BiliBili",
+      "url": "https://www.bilibili.com/video/BV17x411w7KC?p=3"
+    }
+  ]
+}

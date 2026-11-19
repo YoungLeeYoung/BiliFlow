@@ -56,12 +56,23 @@ public sealed class BilibiliUrlParserTests
     }
 
     [Fact]
-    public void TryParse_ShortLink_IsRejectedExplicitly()
+    public void TryParse_ShortLink_IsReportedAsNeedingResolution()
     {
         var result = BilibiliUrlParser.TryParse("https://b23.tv/abcdefg");
 
         result.Succeeded.ShouldBeFalse();
-        result.Error.ShouldNotBeNull();
-        result.Error.ShouldContain("b23.tv");
+        result.Failed.ShouldBeFalse("短链不是错误，只是还需要跟随跳转");
+        result.RequiresShortLinkResolution.ShouldBeTrue();
+        result.ShortLink.ShouldNotBeNull();
+        result.ShortLink!.Host.ShouldBe("b23.tv");
+    }
+
+    [Fact]
+    public void TryParse_ShortLinkWithChinesePunctuation_TrimsTail()
+    {
+        var result = BilibiliUrlParser.TryParse("看这个 https://b23.tv/abcdefg。");
+
+        result.RequiresShortLinkResolution.ShouldBeTrue();
+        result.ShortLink!.AbsolutePath.ShouldBe("/abcdefg");
     }
 }

@@ -80,6 +80,9 @@ dotnet_diagnostic.CA1062.severity = none
 dotnet_diagnostic.IDE0058.severity = none
 # CA1031：允许在"进程/IO 边界"捕获 Exception 并转换为领域错误（有日志与分类）。
 dotnet_diagnostic.CA1031.severity = suggestion
+# CA1873（日志参数可能昂贵）：.NET 10 SDK 会把"已求值的局部标量变量"也判为昂贵，
+#         实测在普通结构化日志上持续误报；本仓库日志参数均为已求值标量，故降级为建议。
+dotnet_diagnostic.CA1873.severity = suggestion
 
 # --- 测试项目 ---
 # 测试方法名采用 Method_Scenario_Expectation 约定，下划线是有意为之。

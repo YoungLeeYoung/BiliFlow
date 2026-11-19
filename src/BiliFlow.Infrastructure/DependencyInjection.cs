@@ -1,6 +1,11 @@
 ﻿using BiliFlow.Core.Abstractions;
+using BiliFlow.Infrastructure.Media;
+using BiliFlow.Infrastructure.Metadata;
+using BiliFlow.Infrastructure.Processes;
 using BiliFlow.Infrastructure.Settings;
+using BiliFlow.Infrastructure.Toolchain;
 using Microsoft.Extensions.DependencyInjection;
+
 namespace BiliFlow.Infrastructure;
 
 /// <summary>
@@ -20,6 +25,25 @@ public static class DependencyInjection
         services.AddSingleton<AppPaths>();
         services.AddSingleton<IAppPaths>(provider => provider.GetRequiredService<AppPaths>());
         services.AddSingleton<IAppSettingsService, JsonSettingsService>();
+
+        // 进程调用是 yt-dlp / FFmpeg 的唯一通道，全局单例即可（无状态，只做进程生命周期管理）。
+        services.AddSingleton<IProcessRunner, ProcessRunner>();
+        services.AddSingleton<IExecutableSearchPaths, SystemExecutableSearchPaths>();
+        services.AddSingleton<IToolchainService, ToolchainService>();
+
+        // 元数据探测：每次探测都会启动一个短命进程，无共享状态。
+        services.AddTransient<IVideoMetadataProvider, YtDlpMetadataProvider>();
+
+        // HTTP 只用于封面图片：单例复用连接，带 UA 与 Referer（B 站图床有防盗链）。
+        services.AddSingleton(_ =>
+        {
+            var client = new HttpClient { Timeout = TimeSpan.FromSeconds(20) };
+            client.DefaultRequestHeaders.UserAgent.ParseAdd(
+                "Mozilla/5.0 (Windows NT 10.0; Win64; x64) BiliFlow/0.1");
+            client.DefaultRequestHeaders.Referrer = new Uri("https://www.bilibili.com/");
+            return client;
+        });
+        services.AddSingleton<ICoverImageLoader, HttpCoverImageLoader>();
 
         return services;
     }

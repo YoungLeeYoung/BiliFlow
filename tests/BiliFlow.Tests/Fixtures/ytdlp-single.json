@@ -1,0 +1,90 @@
+{
+  "_type": "video",
+  "id": "BV1xx411c7mD",
+  "title": "【测试】示例视频标题",
+  "uploader": "示例UP主",
+  "duration": 245.0,
+  "thumbnail": "https://i0.hdslb.com/bfs/archive/example-cover.jpg",
+  "webpage_url": "https://www.bilibili.com/video/BV1xx411c7mD",
+  "extractor": "BiliBili",
+  "is_live": false,
+  "formats": [
+    {
+      "format_id": "30280",
+      "ext": "m4a",
+      "vcodec": "none",
+      "acodec": "mp4a.40.2",
+      "abr": 192.0,
+      "tbr": 192.0,
+      "filesize": 4600000,
+      "audio_channels": 2,
+      "format_note": "audio"
+    },
+    {
+      "format_id": "30216",
+      "ext": "m4a",
+      "vcodec": "none",
+      "acodec": "mp4a.40.2",
+      "abr": 64.0,
+      "filesize": 1500000,
+      "audio_channels": 2
+    },
+    {
+      "format_id": "80",
+      "ext": "mp4",
+      "vcodec": "avc1.640032",
+      "acodec": "mp4a.40.2",
+      "width": 1920,
+      "height": 1080,
+      "fps": 30,
+      "tbr": 1500.0,
+      "filesize": 45000000,
+      "format_note": "1080P"
+    },
+    {
+      "format_id": "137",
+      "ext": "mp4",
+      "vcodec": "avc1.640028",
+      "acodec": "none",
+      "width": 1920,
+      "height": 1080,
+      "fps": 30,
+      "tbr": 4200.0,
+      "filesize": 60000000,
+      "format_note": "1080P 高码率"
+    },
+    {
+      "format_id": "64",
+      "ext": "mp4",
+      "vcodec": "avc1.4d401f",
+      "acodec": "none",
+      "width": 1280,
+      "height": 720,
+      "fps": 30,
+      "tbr": 2000.0,
+      "filesize": 30000000
+    },
+    {
+      "format_id": "16",
+      "ext": "mp4",
+      "vcodec": "avc1.42001e",
+      "acodec": "mp4a.40.2",
+      "width": 640,
+      "height": 360,
+      "fps": 30,
+      "tbr": 500.0,
+      "filesize": 8000000
+    },
+    {
+      "format_id": "hdflv2",
+      "ext": "flv",
+      "vcodec": "avc1.640028",
+      "acodec": "none",
+      "width": 1920,
+      "height": 1080,
+      "fps": 30,
+      "tbr": 3000.0,
+      "format_note": "1080P 高码率(flv)"
+    }
+  ]
+}

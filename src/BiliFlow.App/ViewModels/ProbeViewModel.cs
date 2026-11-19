@@ -1,69 +1,348 @@
-﻿using BiliFlow.Core.Models;
+﻿using System.Collections.ObjectModel;
+using System.Globalization;
+using BiliFlow.Core;
+using BiliFlow.Core.Abstractions;
+using BiliFlow.Core.Models;
 using BiliFlow.Core.Services;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Microsoft.Extensions.Logging;
 
 namespace BiliFlow.App.ViewModels;
 
 /// <summary>
-/// 视频探测页。M0 阶段只做本地链接校验（不启动任何进程），
-/// 元数据与清晰度探测在 M1 接入 IVideoMetadataProvider。
+/// 视频探测页：解析输入 → 调用 yt-dlp 读取元数据 → 展示分 P、清晰度与容器选项。
+/// 这里只做编排与展示，不直接接触进程或 HTTP（由 Core 抽象承担）。
 /// </summary>
-public partial class ProbeViewModel : ViewModelBase
+public partial class ProbeViewModel : PageViewModel
 {
+    private readonly IVideoMetadataProvider _metadataProvider;
+    private readonly ICoverImageLoader _coverLoader;
+    private readonly IAppSettingsService _settings;
+    private readonly ILogger<ProbeViewModel> _logger;
+
+    /// <summary>容器选项：显示文本与枚举值一一对应。</summary>
+    private static readonly ContainerChoice[] ContainerChoices =
+    [
+        new(OutputContainer.Mp4, "MP4 · 兼容性最好"),
+        new(OutputContainer.Mkv, "MKV · 支持更多编码组合"),
+    ];
+
+    /// <summary>切换分 P 时抑制下拉框自身的重入。</summary>
+    private bool _suppressPartSync;
+
+    /// <summary>当前已加载的分 P（用于判断是否需要重新探测）。</summary>
+    private int? _loadedPage;
+
+    /// <summary>创建实例。</summary>
+    public ProbeViewModel(
+        IVideoMetadataProvider metadataProvider,
+        ICoverImageLoader coverLoader,
+        IAppSettingsService settings,
+        ILogger<ProbeViewModel> logger)
+        : base("视频探测", "粘贴 B 站视频链接或 BV / av 号，读取真实可用的清晰度与编码。")
+    {
+        _metadataProvider = metadataProvider;
+        _coverLoader = coverLoader;
+        _settings = settings;
+        _logger = logger;
+
+        Containers = ContainerChoices;
+        SelectedContainer = ResolveDefaultContainer(settings.Current);
+
+        settings.Changed += OnSettingsChanged;
+    }
+
     /// <summary>用户输入的链接或视频号。</summary>
     [ObservableProperty]
     public partial string InputText { get; set; } = string.Empty;
 
-    /// <summary>校验失败时的提示。</summary>
+    /// <summary>是否正在探测。</summary>
+    [ObservableProperty]
+    public partial bool IsBusy { get; set; }
+
+    /// <summary>失败提示（面向用户）。</summary>
     [ObservableProperty]
     public partial string? ErrorMessage { get; set; }
 
-    /// <summary>是否展示错误。</summary>
+    /// <summary>是否展示失败提示。</summary>
     [ObservableProperty]
     public partial bool HasError { get; set; }
 
-    /// <summary>是否成功识别出视频引用。</summary>
+    /// <summary>提示信息（例如容器与编码的兼容性提醒）。</summary>
+    [ObservableProperty]
+    public partial string? WarningMessage { get; set; }
+
+    /// <summary>是否展示提示信息。</summary>
+    [ObservableProperty]
+    public partial bool HasWarning { get; set; }
+
+    /// <summary>是否已有探测结果。</summary>
     [ObservableProperty]
     public partial bool HasResult { get; set; }
 
-    /// <summary>规范化后的视频地址。</summary>
+    /// <summary>视频标题。</summary>
     [ObservableProperty]
-    public partial string? NormalizedUrl { get; set; }
+    public partial string? VideoTitle { get; set; }
 
-    /// <summary>视频号文本。</summary>
+    /// <summary>UP 主。</summary>
+    [ObservableProperty]
+    public partial string? UploaderText { get; set; }
+
+    /// <summary>时长文本（mm:ss 或 h:mm:ss）。</summary>
+    [ObservableProperty]
+    public partial string? DurationText { get; set; }
+
+    /// <summary>视频号。</summary>
     [ObservableProperty]
     public partial string? VideoIdText { get; set; }
 
-    /// <summary>视频号类型（BV 号 / av 号）。</summary>
+    /// <summary>视频号类型说明。</summary>
     [ObservableProperty]
     public partial string? VideoIdKindText { get; set; }
 
-    /// <summary>分 P 描述。</summary>
+    /// <summary>分 P 说明。</summary>
     [ObservableProperty]
     public partial string? PageText { get; set; }
 
-    /// <summary>本地校验当前输入。</summary>
-    [RelayCommand]
-    private void Analyze()
-    {
-        var result = BilibiliUrlParser.TryParse(InputText);
+    /// <summary>规范化地址。</summary>
+    [ObservableProperty]
+    public partial string? NormalizedUrl { get; set; }
 
-        if (!result.Succeeded || result.Reference is null)
+    /// <summary>封面原始字节（由 View 转换为位图；解码失败则只显示占位）。</summary>
+    [ObservableProperty]
+    public partial byte[]? CoverBytes { get; set; }
+
+    /// <summary>是否有可显示的封面。</summary>
+    [ObservableProperty]
+    public partial bool HasCover { get; set; }
+
+    /// <summary>分 P 列表（单 P 视频为空）。</summary>
+    public ObservableCollection<VideoPart> Parts { get; } = [];
+
+    /// <summary>是否有分 P 列表。</summary>
+    [ObservableProperty]
+    public partial bool HasParts { get; set; }
+
+    /// <summary>当前选中的分 P。</summary>
+    [ObservableProperty]
+    public partial VideoPart? SelectedPart { get; set; }
+
+    /// <summary>可选清晰度（完全由 formats 推导）。</summary>
+    public ObservableCollection<QualityOption> Qualities { get; } = [];
+
+    /// <summary>是否有可选清晰度。</summary>
+    [ObservableProperty]
+    public partial bool HasQualities { get; set; }
+
+    /// <summary>当前选中的清晰度。</summary>
+    [ObservableProperty]
+    public partial QualityOption? SelectedQuality { get; set; }
+
+    /// <summary>可选容器格式（带说明文本）。</summary>
+    public IReadOnlyList<ContainerChoice> Containers { get; }
+
+    /// <summary>当前选中的容器格式。</summary>
+    [ObservableProperty]
+    public partial ContainerChoice? SelectedContainer { get; set; }
+
+    /// <summary>解析并探测当前输入。</summary>
+    [RelayCommand(IncludeCancelCommand = true)]
+    private async Task AnalyzeAsync(CancellationToken cancellationToken)
+    {
+        ClearResult();
+
+        var parsed = BilibiliUrlParser.TryParse(InputText);
+        if (parsed.Failed)
         {
-            HasResult = false;
-            HasError = true;
-            ErrorMessage = result.Error;
+            ShowError(parsed.Error!);
             return;
         }
 
-        var reference = result.Reference;
+        // 短链交给 yt-dlp 跟随跳转，其他情况用规范化地址。
+        var targetUrl = parsed.RequiresShortLinkResolution
+            ? parsed.ShortLink!.ToString()
+            : parsed.Reference!.CanonicalUrl;
+
+        IsBusy = true;
+
+        try
+        {
+            var metadata = await _metadataProvider.ProbeUrlAsync(targetUrl, cancellationToken).ConfigureAwait(true);
+            ApplyMetadata(metadata);
+            await LoadCoverAsync(metadata.CoverUrl, cancellationToken).ConfigureAwait(true);
+        }
+        catch (OperationCanceledException)
+        {
+            // 用户主动取消：不算错误，保留空状态。
+            _logger.LogInformation("用户取消了视频探测。");
+        }
+        catch (BiliFlowException ex)
+        {
+            _logger.LogWarning("视频探测失败：{ErrorCode}", ex.Error.Code);
+            ShowError(ex.Error.UserMessage);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogError(ex, "视频探测出现未预期的错误。");
+            ShowError("探测时发生未预期的错误：" + ex.Message);
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    /// <summary>切换分 P 时重新探测对应页面。</summary>
+    partial void OnSelectedPartChanged(VideoPart? value)
+    {
+        if (_suppressPartSync || value is null || IsBusy || value.Page == _loadedPage)
+        {
+            return;
+        }
+
+        var reference = BuildCurrentReference();
+        if (reference is null)
+        {
+            return;
+        }
+
+        InputText = reference.VideoId.CanonicalUrl(value.Page);
+        if (AnalyzeCommand.CanExecute(null))
+        {
+            AnalyzeCommand.Execute(null);
+        }
+    }
+
+    private void ApplyMetadata(VideoMetadata metadata)
+    {
+        var container = SelectedContainer?.Value ?? OutputContainer.Mp4;
+        var catalog = FormatCatalogBuilder.Build(metadata.Formats, container);
+
+        VideoTitle = metadata.Title;
+        UploaderText = string.IsNullOrWhiteSpace(metadata.UploaderName) ? "未知 UP 主" : metadata.UploaderName;
+        DurationText = FormatDuration(metadata.Duration);
+        VideoIdText = metadata.Reference.VideoId.Value;
+        VideoIdKindText = metadata.Reference.VideoId.Kind == BiliIdKind.Bv ? "BV 号" : "av 号";
+        PageText = metadata.IsMultiPart
+            ? $"共 {metadata.Parts.Count} P，当前第 {metadata.Reference.Page ?? 1} P"
+            : "单 P 视频";
+        NormalizedUrl = metadata.Reference.CanonicalUrl;
+        _loadedPage = metadata.Reference.Page;
+
+        _suppressPartSync = true;
+        try
+        {
+            Parts.Clear();
+            foreach (var part in metadata.Parts)
+            {
+                Parts.Add(part);
+            }
+
+            HasParts = Parts.Count > 0;
+            SelectedPart = Parts.FirstOrDefault(part => part.Page == metadata.Reference.Page) ?? Parts.FirstOrDefault();
+
+            Qualities.Clear();
+            foreach (var option in catalog.Options)
+            {
+                Qualities.Add(option);
+            }
+
+            HasQualities = Qualities.Count > 0;
+            SelectedQuality = Qualities.FirstOrDefault();
+        }
+        finally
+        {
+            _suppressPartSync = false;
+        }
+
+        SetWarning(catalog.Warning);
+        HasResult = true;
+    }
+
+    private async Task LoadCoverAsync(Uri? coverUri, CancellationToken cancellationToken)
+    {
+        if (coverUri is null)
+        {
+            return;
+        }
+
+        var bytes = await _coverLoader.LoadAsync(coverUri, cancellationToken).ConfigureAwait(true);
+        CoverBytes = bytes;
+        HasCover = bytes is { Length: > 0 };
+    }
+
+    private VideoReference? BuildCurrentReference()
+    {
+        if (VideoIdText is null || !BiliVideoId.TryParse(VideoIdText, out var id))
+        {
+            return null;
+        }
+
+        return new VideoReference(id!, _loadedPage);
+    }
+
+    private void ClearResult()
+    {
         HasError = false;
         ErrorMessage = null;
-        NormalizedUrl = reference.CanonicalUrl;
-        VideoIdText = reference.VideoId.Value;
-        VideoIdKindText = reference.VideoId.Kind == BiliIdKind.Bv ? "BV 号" : "av 号";
-        PageText = reference.Page is int page ? $"第 {page} P" : "默认（P1）";
-        HasResult = true;
+        HasWarning = false;
+        WarningMessage = null;
+        HasResult = false;
+        HasCover = false;
+        CoverBytes = null;
+
+        _suppressPartSync = true;
+        try
+        {
+            Parts.Clear();
+            HasParts = false;
+            SelectedPart = null;
+            Qualities.Clear();
+            HasQualities = false;
+            SelectedQuality = null;
+        }
+        finally
+        {
+            _suppressPartSync = false;
+        }
+
+        _loadedPage = null;
+    }
+
+    private void ShowError(string message)
+    {
+        ErrorMessage = message;
+        HasError = true;
+        HasResult = false;
+    }
+
+    private void SetWarning(string? warning)
+    {
+        WarningMessage = warning;
+        HasWarning = !string.IsNullOrWhiteSpace(warning);
+    }
+
+    private void OnSettingsChanged(object? sender, AppSettings settings)
+        => SelectedContainer = ResolveDefaultContainer(settings);
+
+    private static ContainerChoice ResolveDefaultContainer(AppSettings settings)
+    {
+        var container = Enum.IsDefined(settings.DefaultContainer) ? settings.DefaultContainer : OutputContainer.Mp4;
+        return ContainerChoices.First(choice => choice.Value == container);
+    }
+
+    /// <summary>把时长格式化为 mm:ss / h:mm:ss。</summary>
+    internal static string? FormatDuration(TimeSpan? duration)
+    {
+        if (duration is not { } value || value < TimeSpan.Zero)
+        {
+            return null;
+        }
+
+        var totalHours = (int)value.TotalHours;
+        return totalHours > 0
+            ? string.Create(CultureInfo.InvariantCulture, $"{totalHours}:{value.Minutes:00}:{value.Seconds:00}")
+            : string.Create(CultureInfo.InvariantCulture, $"{value.Minutes:00}:{value.Seconds:00}");
     }
 }

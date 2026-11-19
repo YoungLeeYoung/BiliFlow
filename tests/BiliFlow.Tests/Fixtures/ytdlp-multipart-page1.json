@@ -1,0 +1,32 @@
+{
+  "_type": "video",
+  "id": "BV1Ab411c7Xy_p1",
+  "title": "三集连载示例 p01 第一集 开场",
+  "uploader": "示例UP主",
+  "duration": 300.0,
+  "thumbnail": "https://i0.hdslb.com/bfs/archive/example-cover-1.jpg",
+  "webpage_url": "https://www.bilibili.com/video/BV1Ab411c7Xy?p=1",
+  "extractor": "BiliBili",
+  "is_live": false,
+  "formats": [
+    {
+      "format_id": "30280",
+      "ext": "m4a",
+      "vcodec": "none",
+      "acodec": "mp4a.40.2",
+      "abr": 192.0,
+      "filesize_approx": 7200000
+    },
+    {
+      "format_id": "80",
+      "ext": "mp4",
+      "vcodec": "avc1.640032",
+      "acodec": "mp4a.40.2",
+      "width": 1920,
+      "height": 1080,
+      "fps": 30,
+      "tbr": 1500.0,
+      "filesize_approx": 52000000
+    }
+  ]
+}

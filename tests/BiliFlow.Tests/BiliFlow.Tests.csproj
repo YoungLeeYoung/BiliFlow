@@ -23,6 +23,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- yt-dlp JSON 夹具：测试时从输出目录读取，保证与代码一起分发。 -->
+    <None Include="Fixtures\**\*.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\..\src\BiliFlow.App\BiliFlow.App.csproj" />
     <ProjectReference Include="..\..\src\BiliFlow.Core\BiliFlow.Core.csproj" />
     <ProjectReference Include="..\..\src\BiliFlow.Infrastructure\BiliFlow.Infrastructure.csproj" />

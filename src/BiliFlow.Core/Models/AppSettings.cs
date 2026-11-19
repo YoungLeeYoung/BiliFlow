@@ -35,6 +35,12 @@ public sealed record AppSettings
     /// <summary>Netscape 格式 Cookies 文件路径；仅当 <see cref="CookiesEnabled"/> 为真时使用。</summary>
     public string? CookiesFilePath { get; init; }
 
+    /// <summary>用户手动指定的 yt-dlp 路径；为空时自动探测。</summary>
+    public string? YtDlpPath { get; init; }
+
+    /// <summary>用户手动指定的 FFmpeg 路径；为空时自动探测。</summary>
+    public string? FfmpegPath { get; init; }
+
     /// <summary>最低日志级别。</summary>
     public LogLevelMinimum LogLevel { get; init; } = LogLevelMinimum.Information;
 
@@ -57,6 +63,8 @@ public sealed record AppSettings
             DownloadDirectory = directory,
             MaxConcurrentDownloads = Math.Clamp(MaxConcurrentDownloads, MinConcurrency, MaxConcurrency),
             CookiesFilePath = string.IsNullOrWhiteSpace(CookiesFilePath) ? null : CookiesFilePath.Trim(),
+            YtDlpPath = string.IsNullOrWhiteSpace(YtDlpPath) ? null : YtDlpPath.Trim(),
+            FfmpegPath = string.IsNullOrWhiteSpace(FfmpegPath) ? null : FfmpegPath.Trim(),
         };
     }
 }

@@ -1,0 +1,25 @@
+{
+  "_type": "playlist",
+  "id": "BV1Collection",
+  "title": "某UP主的合集",
+  "uploader": "示例UP主",
+  "extractor": "BiliBili",
+  "entries": [
+    {
+      "_type": "url",
+      "id": "BV1aa411c7aa",
+      "url": "https://www.bilibili.com/video/BV1aa411c7aa",
+      "title": "合集里的第一个视频",
+      "duration": 100.0,
+      "playlist_index": 1
+    },
+    {
+      "_type": "url",
+      "id": "BV1bb411c7bb",
+      "url": "https://www.bilibili.com/video/BV1bb411c7bb",
+      "title": "合集里的第二个视频",
+      "duration": 200.0,
+      "playlist_index": 2
+    }
+  ]
+}

@@ -1,0 +1,20 @@
+{
+  "_type": "video",
+  "id": "BV1xx411c7mD",
+  "title": "正在直播的内容",
+  "uploader": "示例UP主",
+  "webpage_url": "https://live.bilibili.com/123456",
+  "extractor": "BiliBiliLive",
+  "is_live": true,
+  "formats": [
+    {
+      "format_id": "http-1000",
+      "ext": "flv",
+      "vcodec": "avc1.640028",
+      "acodec": "mp4a.40.2",
+      "width": 1920,
+      "height": 1080,
+      "tbr": 3000.0
+    }
+  ]
+}

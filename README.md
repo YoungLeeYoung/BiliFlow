@@ -1,4 +1,4 @@
-# BiliFlow
+﻿# BiliFlow
 
 BiliFlow 是一个开源的 Windows 桌面 B 站视频下载管理器：粘贴 BV/AV 链接 → 读取真实可用的清晰度与编码 → 选择后自动调用 yt-dlp 下载、FFmpeg 合流 → 队列 / 实时进度 / 历史记录全流程可视。
 
@@ -9,14 +9,14 @@ BiliFlow 是一个开源的 Windows 桌面 B 站视频下载管理器：粘贴 B
 | 里程碑 | 内容 | 状态 |
 | --- | --- | --- |
 | M0 | 解决方案骨架、分层约束、设置持久化、日志、CI | ✅ 已完成 |
-| M1 | 链接解析（含 b23 短链）、yt-dlp 元数据探测、清晰度/编码枚举 | ⏳ 未开始 |
+| M1 | 链接解析（含 b23 短链）、yt-dlp 元数据探测、清晰度/编码枚举 | ✅ 已完成 |
 | M2 | 下载、合流、进度/速度/ETA、取消与重试 | ⏳ 未开始 |
 | M3 | 下载队列与并发控制 | ⏳ 未开始 |
 | M4 | 下载历史（SQLite） | ⏳ 未开始 |
 | M5 | 设置页完善、Cookies（默认关闭）、依赖检测 | ⏳ 未开始 |
 | M6 | 打包发布、许可证与文档收尾 | ⏳ 未开始 |
 
-M0 之后的应用界面可以启动，有 5 个可切换页面：**视频探测**页目前只做本地链接解析（不发网络请求、不下载），其余页面明示"尚未接入"，不含任何假实现。
+应用有 5 个可切换页面。**视频探测**页已经打通真实链路：粘贴 BV / av / b23.tv 短链 → 调用 yt-dlp 读取标题、UP 主、时长、封面与全部分 P → 列出该视频**真实可用**的清晰度与编码（含"需合并"标记与兼容性提示）→ 选择容器格式。取消探测会终止整个 yt-dlp 进程树；未找到 yt-dlp 时给出去哪里放可执行文件的指引。其余页面明示"尚未接入"，不含任何假实现。
 
 完整的架构、数据模型、接口与里程碑验收标准见 [docs/PROJECT_PLAN.md](docs/PROJECT_PLAN.md)。
 
@@ -24,7 +24,10 @@ M0 之后的应用界面可以启动，有 5 个可切换页面：**视频探测
 
 - Windows 10 1809+ / Windows 11
 - [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0)（仓库通过 `global.json` 固定为 `10.0.404`，允许补丁级向上滚动）
-- 下载功能所需的 `yt-dlp` 与 `ffmpeg` 将在 M1/M2 接入（**不随程序分发**，由用户自行安装，程序负责检测并给出指引）
+- **yt-dlp**：元数据探测与下载都依赖它，不随程序分发。开发机可运行 `powershell -ExecutionPolicy Bypass -File build\fetch-yt-dlp.ps1` 自动下载到 `tools\`（支持断点续传，并用官方 `SHA2-256SUMS` 校验 SHA-256；已下载且校验通过时不会重复下载）
+- **FFmpeg**：M2 合并音视频时必需，同样不随程序分发。程序会检测并在"依赖"页给出手动指定路径的指引
+
+程序查找工具的顺序：设置里手动指定的路径 → `%LOCALAPPDATA%\BiliFlow\tools` → `PATH` → winget / scoop / Chocolatey 的 shim 目录。
 
 ## 构建与运行
 
@@ -51,6 +54,15 @@ dotnet test BiliFlow.slnx -c Release
 dotnet format BiliFlow.slnx --verify-no-changes
 ```
 
+### 真实环境测试
+
+`tests/BiliFlow.Tests/Integration/YtDlpLiveTests.cs` 会调用**真实** `yt-dlp` 与真实网络验证解析结果。它按顺序查找 `BILIFLOW_YTDLP` 环境变量、再从测试输出目录向上查找 `tools\yt-dlp.exe`；找不到时直接跳过（输出原因），因此无网环境与 CI 不会失败。
+
+```powershell
+$env:BILIFLOW_YTDLP = "D:\Github\BiliFlow\tools\yt-dlp.exe"
+dotnet test BiliFlow.slnx -c Debug --filter "FullyQualifiedName~YtDlpLiveTests"
+```
+
 ## 目录结构
 
 ```
@@ -61,7 +73,9 @@ BiliFlow.slnx
 │  └─ BiliFlow.Infrastructure/  yt-dlp 进程调用、设置与数据库、日志实现
 ├─ tests/BiliFlow.Tests/       xUnit 单元测试 + 分层架构测试
 ├─ build/build.ps1             本地构建入口
-└─ docs/PROJECT_PLAN.md        需求、架构、数据模型、里程碑与风险
+├─ build/fetch-yt-dlp.ps1      下载官方 yt-dlp 到 tools/（含 SHA-256 校验）
+├─ docs/PROJECT_PLAN.md        需求、架构、数据模型、里程碑与风险
+└─ docs/adr/                   关键取舍的决策记录
 ```
 
 ## 架构约束（由测试强制执行）
@@ -69,7 +83,8 @@ BiliFlow.slnx
 - 依赖方向固定：`App → Core ← Infrastructure`；`Core` 不引用 Avalonia / EF Core / Serilog / DI 容器。
 - UI 层不得直接使用 `System.Diagnostics.Process`、不得拼接命令行字符串；进程调用只能经 `Infrastructure` 的 `IProcessRunner`（`ProcessStartInfo.ArgumentList`）。
 - `App` 中只有组合根 `Program.cs` 可以引用 `BiliFlow.Infrastructure`。
-- 不硬编码 B 站清晰度档位：可选清晰度/编码全部来自 yt-dlp 的 format 列表。
+- 不硬编码 B 站清晰度档位：可选清晰度/编码全部来自 yt-dlp 的 format 列表，代码中不存在会员等级分支。
+- 进程取消 = 终止整棵进程树 + 有界等待；进度只解析 yt-dlp 的机器可读 JSON 模板，不解析终端文本。详见 [docs/adr/0002-process-cancel-and-progress.md](docs/adr/0002-process-cancel-and-progress.md)。
 
 `tests/BiliFlow.Tests/Architecture/ArchitectureTests.cs` 会扫描源码文本校验以上约定，违反即构建失败。
 
@@ -81,6 +96,7 @@ BiliFlow.slnx
 | 数据（历史库） | `%LOCALAPPDATA%\BiliFlow\data\` |
 | 日志 | `%LOCALAPPDATA%\BiliFlow\logs\biliflow-<日期>.log`（按天滚动，保留 14 份） |
 | 默认下载目录 | 系统"视频"库下的 `BiliFlow` |
+| 工具目录 | `%LOCALAPPDATA%\BiliFlow\tools`（以及仓库内 `tools\`，已加入 `.gitignore`） |
 
 日志不会记录 Cookies 或任何凭据。
 
@@ -90,6 +106,7 @@ BiliFlow.slnx
 - 一个阶段一个提交，禁止空实现 / `TODO` 占位 / 假返回值。
 - 私有实例字段用 `_camelCase`，常量与静态只读字段用 `PascalCase`（`const`/`static` 由 `.editorconfig` 强制）。
 - 注释与界面文案使用中文；标识符、日志模板字段名使用英文。
+- 源码、XAML 与脚本统一 **UTF-8 BOM**（Windows PowerShell 5.1 会把无 BOM 的 UTF-8 当 ANSI 读，导致中文乱码甚至脚本语法错误）。若所用编辑器不保留 BOM，提交前跑一次 `dotnet format BiliFlow.slnx` 即可修复 C# 文件；`.editorconfig` 与 `.ps1` 需手动确认。
 
 ## 许可证
 

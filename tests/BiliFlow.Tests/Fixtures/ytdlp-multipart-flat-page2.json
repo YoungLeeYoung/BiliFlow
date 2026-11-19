@@ -1,0 +1,58 @@
+{
+  "_type": "video",
+  "id": "BV17x411w7KC_p2",
+  "title": "【MV】保加利亚妖王AZIS视频合辑 p02 Imash li surce",
+  "uploader": "示例UP主",
+  "duration": 205.728,
+  "thumbnail": "http://i0.hdslb.com/bfs/archive/example-cover.jpg",
+  "webpage_url": "https://www.bilibili.com/video/BV17x411w7KC?p=2",
+  "extractor": "BiliBili",
+  "is_live": false,
+  "formats": [
+    {
+      "format_id": "30280",
+      "ext": "m4a",
+      "vcodec": "none",
+      "acodec": "mp4a.40.2",
+      "tbr": 192.5,
+      "filesize_approx": 4950000,
+      "protocol": "https"
+    },
+    {
+      "format_id": "30080",
+      "ext": "mp4",
+      "vcodec": "avc1.640032",
+      "acodec": "none",
+      "width": 1920,
+      "height": 1080,
+      "fps": 25.0,
+      "tbr": 2100.0,
+      "dynamic_range": "SDR",
+      "protocol": "https"
+    },
+    {
+      "format_id": "100113",
+      "ext": "mp4",
+      "vcodec": "hev1.1.6.L150.90",
+      "acodec": "none",
+      "width": 1920,
+      "height": 1080,
+      "fps": 25.0,
+      "tbr": 1800.0,
+      "dynamic_range": "SDR",
+      "protocol": "https"
+    },
+    {
+      "format_id": "100026",
+      "ext": "mp4",
+      "vcodec": "av01.0.08M.08.0.110.01.01.01.0",
+      "acodec": "none",
+      "width": 1920,
+      "height": 1080,
+      "fps": 25.0,
+      "tbr": 1700.0,
+      "dynamic_range": "SDR",
+      "protocol": "https"
+    }
+  ]
+}
