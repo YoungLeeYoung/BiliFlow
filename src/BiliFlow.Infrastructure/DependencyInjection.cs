@@ -1,8 +1,10 @@
 ﻿using BiliFlow.Core.Abstractions;
+using BiliFlow.Core.Services;
 using BiliFlow.Infrastructure.Download;
 using BiliFlow.Infrastructure.Media;
 using BiliFlow.Infrastructure.Metadata;
 using BiliFlow.Infrastructure.Processes;
+using BiliFlow.Infrastructure.Queue;
 using BiliFlow.Infrastructure.Settings;
 using BiliFlow.Infrastructure.Shell;
 using BiliFlow.Infrastructure.Toolchain;
@@ -40,6 +42,10 @@ public static class DependencyInjection
         services.AddTransient<IVideoDownloader, YtDlpVideoDownloader>();
         services.AddSingleton<IOutputDirectoryValidator, OutputDirectoryValidator>();
         services.AddSingleton<IShellLauncher, ExplorerShellLauncher>();
+
+        // 队列：进程内唯一的调度器，构造即开始调度；重试策略可注入（测试用更短的退避）。
+        services.AddSingleton(RetryPolicy.Default);
+        services.AddSingleton<IDownloadQueue, DownloadQueue>();
 
         // HTTP 只用于封面图片：单例复用连接，带 UA 与 Referer（B 站图床有防盗链）。
         services.AddSingleton(_ =>

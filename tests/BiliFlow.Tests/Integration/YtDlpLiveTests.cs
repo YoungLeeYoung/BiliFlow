@@ -235,6 +235,7 @@ public sealed class YtDlpLiveTests(ITestOutputHelper output)
         new FakeCoverImageLoader(),
         new InMemorySettingsService(),
         new TestAppPaths(Path.Combine(Path.GetTempPath(), "biliflow-live")),
+        new FakeDownloadQueue(),
         TestDownloads.CreateViewModel(),
         NullLogger<ProbeViewModel>.Instance);
 

@@ -80,6 +80,102 @@ internal sealed class FakeShellLauncher : IShellLauncher
     public void OpenDirectory(string directory) => OpenedDirectories.Add(directory);
 }
 
+/// <summary>内存队列替身：不做调度，只记录入队与状态流转，供界面与探测页测试使用。</summary>
+internal sealed class FakeDownloadQueue : IDownloadQueue
+{
+    private readonly List<DownloadJobSnapshot> _jobs = [];
+
+    public event EventHandler<DownloadJobSnapshot>? JobChanged;
+
+    /// <summary>被加入队列的下载描述。</summary>
+    public List<DownloadSpec> Enqueued { get; } = [];
+
+    public IReadOnlyList<DownloadJobSnapshot> Jobs => _jobs;
+
+    public Guid Enqueue(DownloadSpec spec)
+    {
+        Enqueued.Add(spec);
+
+        var snapshot = new DownloadJobSnapshot(
+            Guid.NewGuid(),
+            spec,
+            DownloadJobState.Pending,
+            0,
+            null,
+            null,
+            null,
+            DateTimeOffset.Now,
+            null,
+            null);
+
+        _jobs.Add(snapshot);
+        JobChanged?.Invoke(this, snapshot);
+        return snapshot.Id;
+    }
+
+    public bool Retry(Guid jobId)
+        => Update(jobId, snapshot => snapshot with
+        {
+            State = DownloadJobState.Pending,
+            Attempt = 0,
+            Failure = null,
+            FilePath = null,
+            FinishedAt = null,
+        });
+
+    public bool Cancel(Guid jobId)
+        => Update(jobId, snapshot => snapshot with
+        {
+            State = DownloadJobState.Canceled,
+            FinishedAt = DateTimeOffset.Now,
+        });
+
+    public int CancelAll()
+    {
+        var ids = _jobs.Where(job => !job.IsFinished).Select(job => job.Id).ToList();
+
+        foreach (var id in ids)
+        {
+            Cancel(id);
+        }
+
+        return ids.Count;
+    }
+
+    public int ClearFinished() => _jobs.RemoveAll(job => job.IsFinished);
+
+    /// <summary>测试用：推送任意快照（模拟后台进度/状态变化）。</summary>
+    public void Push(DownloadJobSnapshot snapshot)
+    {
+        var index = _jobs.FindIndex(job => job.Id == snapshot.Id);
+
+        if (index >= 0)
+        {
+            _jobs[index] = snapshot;
+        }
+        else
+        {
+            _jobs.Add(snapshot);
+        }
+
+        JobChanged?.Invoke(this, snapshot);
+    }
+
+    private bool Update(Guid jobId, Func<DownloadJobSnapshot, DownloadJobSnapshot> mutate)
+    {
+        var index = _jobs.FindIndex(job => job.Id == jobId);
+
+        if (index < 0)
+        {
+            return false;
+        }
+
+        _jobs[index] = mutate(_jobs[index]);
+        JobChanged?.Invoke(this, _jobs[index]);
+        return true;
+    }
+}
+
 /// <summary>下载相关的 ViewModel 构造辅助。</summary>
 internal static class TestDownloads
 {

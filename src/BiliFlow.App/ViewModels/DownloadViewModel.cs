@@ -102,6 +102,9 @@ public partial class DownloadViewModel : ObservableObject
     [ObservableProperty]
     public partial string? LastFilePath { get; set; }
 
+    /// <summary>当前准备好的下载描述（未准备时为空），供加入队列使用。</summary>
+    public DownloadSpec? CurrentSpec => _spec;
+
     /// <summary>为新的探测结果准备下载目标。</summary>
     /// <param name="spec">下载描述（目录取自设置）。</param>
     /// <param name="settings">当前设置。</param>

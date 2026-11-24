@@ -11,14 +11,16 @@ BiliFlow 是一个开源的 Windows 桌面 B 站视频下载管理器：粘贴 B
 | M0 | 解决方案骨架、分层约束、设置持久化、日志、CI | ✅ 已完成 |
 | M1 | 链接解析（含 b23 短链）、yt-dlp 元数据探测、清晰度/编码枚举 | ✅ 已完成 |
 | M2 | 下载、合流、进度/速度/ETA、取消与续传 | ✅ 已完成 |
-| M3 | 下载队列与并发控制 | ⏳ 未开始 |
+| M3 | 下载队列与并发控制 | ✅ 已完成 |
 | M4 | 下载历史（SQLite） | ⏳ 未开始 |
 | M5 | 设置页完善、Cookies（默认关闭）、依赖检测 | ⏳ 未开始 |
 | M6 | 打包发布、许可证与文档收尾 | ⏳ 未开始 |
 
 应用有 5 个可切换页面。**视频探测**页已经打通完整链路：粘贴 BV / av / b23.tv 短链 → 调用 yt-dlp 读取标题、UP 主、时长、封面与全部分 P → 列出该视频**真实可用**的清晰度与编码（含"需合并"标记与兼容性提示）→ 选择容器 → 下载。
 
-下载区域显示实时进度（百分比 / 速度 / 剩余时间 / 已下载与总量 / 当前阶段），可取消，完成后可"打开所在文件夹"。取消会终止 yt-dlp 与 FFmpeg 的整棵进程树，默认保留 `.part` 以便下次续传（可在设置里关闭）。产物路径由 `--print-to-file after_move:filepath` 精确取得，取不到时回退目录扫描并记日志。其余页面明示"尚未接入"，不含任何假实现。
+下载区域显示实时进度（百分比 / 速度 / 剩余时间 / 已下载与总量 / 当前阶段），可取消，完成后可"打开所在文件夹"。取消会终止 yt-dlp 与 FFmpeg 的整棵进程树，默认保留 `.part` 以便下次续传（可在设置里关闭）。产物路径由 `--print-to-file after_move:filepath` 精确取得，取不到时回退目录扫描并记日志。
+
+**下载队列**页已经接入调度器：单集"加入队列"、多 P"全部加入队列"（每个分 P 一个任务），任务按加入顺序获得并发槽位（上限即设置页的 1–8，改设置立即生效，正在跑的任务不会被掐断）；失败任务按 2s / 4s / 8s 退避自动重试，重试等待期间不占并发槽位；每个任务可单独取消或重试，"取消全部"与"清理已结束"一键处理。队列状态一律以不可变快照经 `JobChanged` 事件推给界面（后台线程 → UI 线程），界面不轮询、不共享可变对象。
 
 完整的架构、数据模型、接口与里程碑验收标准见 [docs/PROJECT_PLAN.md](docs/PROJECT_PLAN.md)。
 
@@ -95,6 +97,7 @@ BiliFlow.slnx
 - 不硬编码 B 站清晰度档位：可选清晰度/编码全部来自 yt-dlp 的 format 列表，代码中不存在会员等级分支。
 - 进程取消 = 终止整棵进程树 + 有界等待；进度只解析 yt-dlp 的机器可读 JSON 模板，不解析终端文本。详见 [docs/adr/0002-process-cancel-and-progress.md](docs/adr/0002-process-cancel-and-progress.md)。
 - 下载产物路径以 `--print-to-file after_move:filepath` 为准，回退到目录扫描；默认不覆盖、默认续传、取消默认保留 `.part`。详见 [docs/adr/0003-download-artifact-and-partial-files.md](docs/adr/0003-download-artifact-and-partial-files.md)。
+- 队列：有界 Channel + 信号量调度，并发上限热更新（提高立即放行、降低等当前任务结束）；失败按 2s/4s/8s 退避且**重试等待期间释放槽位**；状态以不可变 `DownloadJobSnapshot` 经 `JobChanged` 广播，界面只读快照。
 
 `tests/BiliFlow.Tests/Architecture/ArchitectureTests.cs` 会扫描源码文本校验以上约定，违反即构建失败。
 

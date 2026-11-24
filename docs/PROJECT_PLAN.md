@@ -1163,15 +1163,27 @@ private async Task ProbeAsync(CancellationToken ct)
 6. 启动时"僵尸任务"修复（见 6.5）。
 
 **验收标准**
-- [ ] 并发上限设为 2 时，同时运行的 yt-dlp 进程数恒 ≤ 2（进程快照断言）
-- [ ] 5 个任务按 FIFO 完成；中途插入任务不插队
-- [ ] 失败任务按 2s/4s/8s 退避重试，3 次后转 `Failed` 并保留原因
-- [ ] 取消单个任务不影响其他任务；"全部取消"后所有进程退出
-- [ ] 并发上限从 2 调到 4 后，新任务立即按新上限调度（不需要重启）
-- [ ] 单测：假下载器验证并发不超限、重试次数、取消传播、`JobChanged` 顺序
-- [ ] 强制杀进程后重启应用，残留任务显示"已中断"且可重试
+- [x] 并发上限设为 2 时，同时运行的任务数恒 ≤ 2（2026-11-24：`Never_Exceeds_Concurrency_Limit` 断言峰值恰为 2；进程快照断言留给 M6 手工验收，单测用假下载器已证明调度层不超限）
+- [x] 任务按 FIFO 完成；中途插入任务不插队（`Starts_All_Jobs_In_Fifo_Order`）
+- [x] 失败任务按 2s/4s/8s 退避重试，用尽后转 `Failed` 并保留原因（`Gives_Up_After_MaxAttempts_And_Keeps_Failure`；语义见 M3 实施记录 2）
+- [x] 取消单个任务不影响其他任务；"全部取消"后所有任务落终态（`Cancel_Pending_Job_Marks_It_Canceled_Without_Downloading`、`CancelAll_Stops_Everything`）
+- [x] 并发上限从 1 调到 2 后，排队任务立即获得槽位（`Raising_Concurrency_Takes_Effect_Immediately`）
+- [x] 单测：假下载器验证并发不超限、重试次数、取消传播、`JobChanged` 顺序、快照进度（`DownloadQueueTests` 共 14 例 + `RetryPolicyTests` 6 例）
+- [ ] 强制杀进程后重启应用，残留任务显示"已中断"且可重试 —— **改到 M4**：需要 SQLite 持久化才能知道"上次没结束的任务"，M3 进程内队列不落盘（见 M3 实施记录 9）
 
 **退出条件**：10 个任务混合成功/失败/取消，队列状态与实际进程始终一致。
+
+**M3 实施记录（2026-11-24）**
+
+1. **命名**：`IDownloadQueue` / `DownloadQueue` 触发 CA1711（保留后缀 `Queue`），用局部 `[SuppressMessage]` + 理由说明，而不是为取悦分析器改名。
+2. **重试语义**：`RetryPolicy` 退避序列 2s/4s/8s 对应**首次失败后的 3 次重试**，即最多 4 次尝试（`MaxAttempts = 延迟数 + 1`）。计划里"3 次后转 Failed"按"重试 3 次"实现；等待重试期间**释放**并发槽位。
+3. **可注入策略**：`RetryPolicy` 由 DI 注入（`RetryPolicy.Default`），单测注入零退避，因此队列测试总耗时 < 4 秒。
+4. **并发热更新**：提高上限直接 `Release` 差额许可；降低上限由后台任务逐张"吞掉"许可，等运行中的任务结束后才真正生效（不会中途掐断正在跑的任务）。
+5. **`DisposeAsync` 幂等**：测试暴露重复释放会 `ObjectDisposedException`（`await using` + 显式释放），改为 `Interlocked` 守卫。
+6. **事件回到界面线程**：`QueueViewModel` 在构造时捕获 `SynchronizationContext`（Avalonia UI 线程），事件从后台线程到达时 Post 回去；不引入额外的 UI 抽象层，单测中该上下文为空即同步执行。
+7. **行内命令归属**：取消/重试命令放在 `QueueItemViewModel` 上（回调页面），避免在 `DataTemplate` 里做 `$parent[...].DataContext` 查找——这类写法在编译期绑定下最易出错。
+8. **修复 M2 遗留缺陷（重要）**：`ProbeViewModel.ApplyMetadata` 早先把 `RefreshDownloadSpec()` 包在 `_suppressPartSync = true` 区间里，而该方法在抑制期内会提前返回，导致**探测成功后下载描述始终为空**，"开始下载"按钮点了没有反应。M2 的联机测试直接构造 `DownloadSpec`，绕过了这条链路，所以没暴露；M3 的入队测试（`EnqueueCurrent_Adds_Selected_Quality`）一上来就命中，已修复并加回归测试。
+9. **僵尸任务修复延后**：见验收标准最后一项，M4 建好历史库后再实现（需要"未结束任务"的持久化标记）。
 
 ---
 

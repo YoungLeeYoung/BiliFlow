@@ -1,0 +1,573 @@
+﻿using System.Collections.Concurrent;
+using System.Diagnostics.CodeAnalysis;
+using System.Threading.Channels;
+using BiliFlow.Core.Abstractions;
+using BiliFlow.Core.Models;
+using BiliFlow.Core.Services;
+using Microsoft.Extensions.Logging;
+
+namespace BiliFlow.Infrastructure.Queue;
+
+/// <summary>
+/// 有界 Channel + 信号量实现的下载队列：
+/// <list type="bullet">
+/// <item>FIFO：先入队先获得槽位；</item>
+/// <item>并发上限来自设置，运行中调整会即时生效（提高立即放行，降低等当前任务结束后扣减）；</item>
+/// <item>失败按 <see cref="RetryPolicy"/> 退避重试，等待期间**不占**槽位；</item>
+/// <item>取消单个任务只影响该任务，取消全部会逐一取消。</item>
+/// </list>
+/// 状态变化一律以快照事件广播，界面不轮询、也不共享可变对象。
+/// </summary>
+[SuppressMessage(
+    "Naming",
+    "CA1711:Identifiers should not have incorrect suffix",
+    Justification = "“队列”就是此类型的领域含义；改名会削弱可读性。")]
+public sealed class DownloadQueue : IDownloadQueue, IAsyncDisposable
+{
+    /// <summary>队列容量上限：超过后入队直接失败，而不是无限吃内存。</summary>
+    private const int MaxQueueLength = 512;
+
+    /// <summary>设置允许的最大并发（与 <see cref="AppSettings.MaxConcurrentDownloads"/> 一致）。</summary>
+    private const int MaxConcurrency = 8;
+
+    private readonly IVideoDownloader _downloader;
+    private readonly IAppSettingsService _settings;
+    private readonly RetryPolicy _retryPolicy;
+    private readonly ILogger<DownloadQueue> _logger;
+
+    private readonly Channel<Job> _channel;
+    private readonly SemaphoreSlim _slots;
+    private readonly ConcurrentDictionary<Guid, Job> _jobs = new();
+    private readonly List<Guid> _order = [];
+    private readonly CancellationTokenSource _shutdown = new();
+    private readonly Task _dispatcher;
+
+    private readonly object _gate = new();
+    private readonly object _limitGate = new();
+
+    private int _limit;
+    private int _disposed;
+
+    /// <summary>创建队列并立即开始调度。</summary>
+    public DownloadQueue(
+        IVideoDownloader downloader,
+        IAppSettingsService settings,
+        RetryPolicy retryPolicy,
+        ILogger<DownloadQueue> logger)
+    {
+        _downloader = downloader;
+        _settings = settings;
+        _retryPolicy = retryPolicy;
+        _logger = logger;
+
+        _limit = Math.Clamp(settings.Current.MaxConcurrentDownloads, 1, MaxConcurrency);
+        _slots = new SemaphoreSlim(_limit, MaxConcurrency);
+        _channel = Channel.CreateBounded<Job>(new BoundedChannelOptions(MaxQueueLength)
+        {
+            FullMode = BoundedChannelFullMode.Wait,
+            SingleReader = true,
+            AllowSynchronousContinuations = false,
+        });
+
+        settings.Changed += OnSettingsChanged;
+        _dispatcher = Task.Run(DispatchAsync);
+
+        _logger.LogInformation("下载队列已启动，并发上限 {Limit}。", _limit);
+    }
+
+    /// <inheritdoc />
+    public event EventHandler<DownloadJobSnapshot>? JobChanged;
+
+    /// <inheritdoc />
+    public IReadOnlyList<DownloadJobSnapshot> Jobs
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _order
+                    .Where(id => _jobs.ContainsKey(id))
+                    .Select(id => Snapshot(_jobs[id]))
+                    .ToList();
+            }
+        }
+    }
+
+    /// <inheritdoc />
+    public Guid Enqueue(DownloadSpec spec)
+    {
+        ArgumentNullException.ThrowIfNull(spec);
+
+        var job = new Job
+        {
+            Id = Guid.NewGuid(),
+            Spec = spec,
+            Cts = new CancellationTokenSource(),
+            QueuedAt = DateTimeOffset.Now,
+            State = DownloadJobState.Pending,
+        };
+
+        lock (_gate)
+        {
+            _jobs[job.Id] = job;
+            _order.Add(job.Id);
+        }
+
+        Publish(job);
+
+        if (!_channel.Writer.TryWrite(job))
+        {
+            _logger.LogWarning("队列已满（{Capacity}），任务 {Id} 入队失败。", MaxQueueLength, job.Id);
+            Finish(job, DownloadJobState.Failed, AppError.Unknown with { UserMessage = "队列已满，请等待部分任务完成后再试。" });
+        }
+
+        _logger.LogInformation("任务入队：{Name}（{Id}）。", spec.DisplayName, job.Id);
+        return job.Id;
+    }
+
+    /// <inheritdoc />
+    public bool Retry(Guid jobId)
+    {
+        Job job;
+
+        lock (_gate)
+        {
+            if (!_jobs.TryGetValue(jobId, out var found) || !IsFinished(found.State))
+            {
+                return false;
+            }
+
+            found.Cts.Dispose();
+            found.Cts = new CancellationTokenSource();
+            found.State = DownloadJobState.Pending;
+            found.Attempt = 0;
+            found.Failure = null;
+            found.FilePath = null;
+            found.Progress = null;
+            found.StartedAt = null;
+            found.FinishedAt = null;
+            job = found;
+        }
+
+        Publish(job);
+
+        if (!_channel.Writer.TryWrite(job))
+        {
+            Finish(job, DownloadJobState.Failed, AppError.Unknown with { UserMessage = "队列已满，无法重新排队。" });
+            return false;
+        }
+
+        _logger.LogInformation("任务重新入队：{Id}。", jobId);
+        return true;
+    }
+
+    /// <inheritdoc />
+    public bool Cancel(Guid jobId)
+    {
+        Job job;
+
+        lock (_gate)
+        {
+            if (!_jobs.TryGetValue(jobId, out var found) || IsFinished(found.State))
+            {
+                return false;
+            }
+
+            job = found;
+        }
+
+        var state = job.State;
+
+        try
+        {
+            job.Cts.Cancel();
+        }
+        catch (ObjectDisposedException)
+        {
+            return false;
+        }
+
+        // 排队中/等待重试的任务不会被下载器回调，直接落终态；运行中的交给下载器抛 OCE 后处理。
+        if (state is DownloadJobState.Pending or DownloadJobState.WaitingForRetry)
+        {
+            Finish(job, DownloadJobState.Canceled);
+        }
+
+        _logger.LogInformation("已请求取消任务 {Id}（当时状态 {State}）。", jobId, state);
+        return true;
+    }
+
+    /// <inheritdoc />
+    public int CancelAll()
+    {
+        var ids = Jobs.Where(job => !job.IsFinished).Select(job => job.Id).ToList();
+
+        foreach (var id in ids)
+        {
+            Cancel(id);
+        }
+
+        return ids.Count;
+    }
+
+    /// <inheritdoc />
+    public int ClearFinished()
+    {
+        var removed = 0;
+
+        lock (_gate)
+        {
+            foreach (var id in _order.ToList())
+            {
+                if (!_jobs.TryGetValue(id, out var job) || !IsFinished(job.State))
+                {
+                    continue;
+                }
+
+                _jobs.TryRemove(id, out _);
+                _order.Remove(id);
+                job.Cts.Dispose();
+                removed++;
+            }
+        }
+
+        if (removed > 0)
+        {
+            _logger.LogInformation("已清理 {Count} 个已结束的任务。", removed);
+        }
+
+        return removed;
+    }
+
+    /// <summary>停止调度并取消所有未完成任务。重复调用是安全的。</summary>
+    public async ValueTask DisposeAsync()
+    {
+        if (Interlocked.Exchange(ref _disposed, 1) == 1)
+        {
+            return;
+        }
+
+        _shutdown.Cancel();
+        _channel.Writer.TryComplete();
+        CancelAll();
+
+        await _dispatcher.ConfigureAwait(false);
+
+        _settings.Changed -= OnSettingsChanged;
+        _slots.Dispose();
+        _shutdown.Dispose();
+
+        _logger.LogInformation("下载队列已停止。");
+    }
+
+    private async Task DispatchAsync()
+    {
+        var token = _shutdown.Token;
+
+        try
+        {
+            while (await _channel.Reader.WaitToReadAsync(token).ConfigureAwait(false))
+            {
+                while (_channel.Reader.TryRead(out var job))
+                {
+                    if (job.Cts.IsCancellationRequested)
+                    {
+                        continue;
+                    }
+
+                    await _slots.WaitAsync(token).ConfigureAwait(false);
+
+                    if (job.Cts.IsCancellationRequested)
+                    {
+                        _slots.Release();
+                        continue;
+                    }
+
+                    // 不等待：每次尝试自己负责释放槽位（重试等待期间槽位是空闲的）。
+                    _ = RunAttemptAsync(job);
+                }
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // 正常关闭。
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "队列调度循环异常退出。");
+        }
+    }
+
+    private async Task RunAttemptAsync(Job job)
+    {
+        var outcome = AttemptOutcome.Failed;
+        var delay = TimeSpan.Zero;
+
+        try
+        {
+            outcome = await ExecuteAttemptAsync(job).ConfigureAwait(false);
+
+            if (outcome == AttemptOutcome.Retry)
+            {
+                delay = _retryPolicy.GetDelay(job.Attempt);
+            }
+        }
+        finally
+        {
+            _slots.Release();
+        }
+
+        if (outcome != AttemptOutcome.Retry)
+        {
+            return;
+        }
+
+        if (_shutdown.IsCancellationRequested)
+        {
+            Finish(job, DownloadJobState.Canceled);
+            return;
+        }
+
+        try
+        {
+            await Task.Delay(delay, _shutdown.Token).ConfigureAwait(false);
+            await _channel.Writer.WriteAsync(job, _shutdown.Token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            Finish(job, DownloadJobState.Canceled);
+        }
+        catch (ChannelClosedException)
+        {
+            Finish(job, DownloadJobState.Canceled);
+        }
+    }
+
+    private async Task<AttemptOutcome> ExecuteAttemptAsync(Job job)
+    {
+        lock (_gate)
+        {
+            job.Attempt++;
+            job.State = DownloadJobState.Running;
+            job.StartedAt ??= DateTimeOffset.Now;
+            job.Failure = null;
+        }
+
+        Publish(job);
+
+        var progress = new Progress<DownloadProgress>(value => OnProgress(job, value));
+
+        try
+        {
+            var result = await _downloader
+                .DownloadAsync(job.Spec, progress, job.Cts.Token)
+                .ConfigureAwait(false);
+
+            if (result.Succeeded)
+            {
+                lock (_gate)
+                {
+                    job.FilePath = result.FilePath;
+                    job.Progress = new DownloadProgress(
+                        DownloadPhase.Completed,
+                        Percent: 100,
+                        BytesDownloaded: result.FileSizeBytes,
+                        BytesTotal: result.FileSizeBytes,
+                        Remaining: TimeSpan.Zero);
+                }
+
+                Finish(job, DownloadJobState.Completed);
+                return AttemptOutcome.Completed;
+            }
+
+            lock (_gate)
+            {
+                job.Failure = result.Failure ?? AppError.Unknown;
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            Finish(job, DownloadJobState.Canceled);
+            return AttemptOutcome.Canceled;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "任务 {Id} 抛出未预期异常。", job.Id);
+
+            lock (_gate)
+            {
+                job.Failure = AppError.Unknown with { UserMessage = "下载失败：" + ex.Message };
+            }
+        }
+
+        if (job.Cts.IsCancellationRequested)
+        {
+            Finish(job, DownloadJobState.Canceled);
+            return AttemptOutcome.Canceled;
+        }
+
+        if (_retryPolicy.ShouldRetry(job.Failure, job.Attempt))
+        {
+            lock (_gate)
+            {
+                job.State = DownloadJobState.WaitingForRetry;
+            }
+
+            Publish(job);
+
+            _logger.LogWarning(
+                "任务 {Id} 第 {Attempt} 次失败（{Code}），等待重试。",
+                job.Id,
+                job.Attempt,
+                job.Failure?.Code);
+
+            return AttemptOutcome.Retry;
+        }
+
+        Finish(job, DownloadJobState.Failed);
+        return AttemptOutcome.Failed;
+    }
+
+    private void OnProgress(Job job, DownloadProgress progress)
+    {
+        lock (_gate)
+        {
+            job.Progress = progress;
+        }
+
+        Publish(job);
+    }
+
+    private void Finish(Job job, DownloadJobState state, AppError? failure = null)
+    {
+        lock (_gate)
+        {
+            if (IsFinished(job.State))
+            {
+                return;
+            }
+
+            job.State = state;
+            job.FinishedAt = DateTimeOffset.Now;
+
+            if (failure is not null)
+            {
+                job.Failure = failure;
+            }
+        }
+
+        Publish(job);
+    }
+
+    private void Publish(Job job)
+    {
+        DownloadJobSnapshot snapshot;
+
+        lock (_gate)
+        {
+            snapshot = Snapshot(job);
+        }
+
+        try
+        {
+            JobChanged?.Invoke(this, snapshot);
+        }
+        catch (Exception ex)
+        {
+            // 订阅方（界面）出错不能影响队列本身。
+            _logger.LogDebug(ex, "JobChanged 订阅方抛出异常，已忽略。");
+        }
+    }
+
+    private static DownloadJobSnapshot Snapshot(Job job) => new(
+        job.Id,
+        job.Spec,
+        job.State,
+        job.Attempt,
+        job.Progress,
+        job.Failure,
+        job.FilePath,
+        job.QueuedAt,
+        job.StartedAt,
+        job.FinishedAt);
+
+    private static bool IsFinished(DownloadJobState state)
+        => state is DownloadJobState.Completed or DownloadJobState.Failed or DownloadJobState.Canceled;
+
+    private void OnSettingsChanged(object? sender, AppSettings settings)
+    {
+        var target = Math.Clamp(settings.MaxConcurrentDownloads, 1, MaxConcurrency);
+
+        lock (_limitGate)
+        {
+            if (target == _limit)
+            {
+                return;
+            }
+
+            if (target > _limit)
+            {
+                _slots.Release(target - _limit);
+                _limit = target;
+            }
+            else
+            {
+                var toConsume = _limit - target;
+                _limit = target;
+                _ = ConsumeSlotsAsync(toConsume);
+            }
+
+            _logger.LogInformation("并发上限调整为 {Limit}。", target);
+        }
+    }
+
+    /// <summary>降低并发时逐张"吞掉"许可，等当前任务结束后才真正生效。</summary>
+    private async Task ConsumeSlotsAsync(int count)
+    {
+        try
+        {
+            for (var i = 0; i < count; i++)
+            {
+                await _slots.WaitAsync(_shutdown.Token).ConfigureAwait(false);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // 关闭中，无需继续扣减。
+        }
+    }
+
+    private enum AttemptOutcome
+    {
+        Completed,
+        Failed,
+        Canceled,
+        Retry,
+    }
+
+    /// <summary>队列内部的可变任务对象；对外只暴露快照。</summary>
+    private sealed class Job
+    {
+        public required Guid Id { get; init; }
+
+        public required DownloadSpec Spec { get; init; }
+
+        public required CancellationTokenSource Cts { get; set; }
+
+        public required DateTimeOffset QueuedAt { get; init; }
+
+        public DownloadJobState State { get; set; }
+
+        public int Attempt { get; set; }
+
+        public DownloadProgress? Progress { get; set; }
+
+        public AppError? Failure { get; set; }
+
+        public string? FilePath { get; set; }
+
+        public DateTimeOffset? StartedAt { get; set; }
+
+        public DateTimeOffset? FinishedAt { get; set; }
+    }
+}

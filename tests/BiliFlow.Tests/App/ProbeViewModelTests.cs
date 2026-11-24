@@ -227,6 +227,7 @@ public sealed class ProbeViewModelTests
             coverLoader ?? new FakeCoverImageLoader(),
             settings ?? new InMemorySettingsService(),
             new TestAppPaths(Path.Combine(Path.GetTempPath(), "biliflow-tests")),
+            new FakeDownloadQueue(),
             TestDownloads.CreateViewModel(),
             NullLogger<ProbeViewModel>.Instance);
 

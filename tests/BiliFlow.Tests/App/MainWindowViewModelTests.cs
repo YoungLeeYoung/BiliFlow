@@ -73,9 +73,10 @@ public sealed class MainWindowViewModelTests
                 new FakeCoverImageLoader(),
                 new InMemorySettingsService(),
                 new TestAppPaths(Path.Combine(Path.GetTempPath(), "biliflow-tests")),
+                new FakeDownloadQueue(),
                 TestDownloads.CreateViewModel(),
                 NullLogger<ProbeViewModel>.Instance),
-            new QueueViewModel(),
+            new QueueViewModel(new FakeDownloadQueue(), NullLogger<QueueViewModel>.Instance),
             new HistoryViewModel(),
             new SettingsViewModel(new InMemorySettingsService()),
             new ToolchainViewModel());

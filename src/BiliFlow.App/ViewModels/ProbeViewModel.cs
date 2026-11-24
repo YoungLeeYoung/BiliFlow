@@ -20,6 +20,7 @@ public partial class ProbeViewModel : PageViewModel
     private readonly ICoverImageLoader _coverLoader;
     private readonly IAppSettingsService _settings;
     private readonly IAppPaths _paths;
+    private readonly IDownloadQueue _queue;
     private readonly ILogger<ProbeViewModel> _logger;
 
     /// <summary>容器选项：显示文本与枚举值一一对应。</summary>
@@ -44,6 +45,7 @@ public partial class ProbeViewModel : PageViewModel
         ICoverImageLoader coverLoader,
         IAppSettingsService settings,
         IAppPaths paths,
+        IDownloadQueue queue,
         DownloadViewModel download,
         ILogger<ProbeViewModel> logger)
         : base("视频探测", "粘贴 B 站视频链接或 BV / av 号，读取真实可用的清晰度与编码。")
@@ -52,6 +54,7 @@ public partial class ProbeViewModel : PageViewModel
         _coverLoader = coverLoader;
         _settings = settings;
         _paths = paths;
+        _queue = queue;
         _logger = logger;
 
         Download = download;
@@ -272,15 +275,9 @@ public partial class ProbeViewModel : PageViewModel
         SetWarning(catalog.Warning);
         HasResult = true;
 
-        _suppressPartSync = true;
-        try
-        {
-            RefreshDownloadSpec();
-        }
-        finally
-        {
-            _suppressPartSync = false;
-        }
+        // 这里必须直接刷新：RefreshDownloadSpec 自身在 _suppressPartSync 为真时会提前返回，
+        // 早先把这次调用包进抑制区间，导致探测成功后下载描述永远为空。
+        RefreshDownloadSpec();
     }
 
     private async Task LoadCoverAsync(Uri? coverUri, CancellationToken cancellationToken)
@@ -387,6 +384,61 @@ public partial class ProbeViewModel : PageViewModel
             ExpectedDuration: metadata.Duration);
 
         Download.Prepare(spec, settings);
+    }
+
+    /// <summary>最近一次入队操作的结果。</summary>
+    [ObservableProperty]
+    public partial string? StatusMessage { get; set; }
+
+    /// <summary>是否有入队结果可显示。</summary>
+    [ObservableProperty]
+    public partial bool HasStatus { get; set; }
+
+    /// <summary>把当前选择的清晰度加入下载队列。</summary>
+    [RelayCommand]
+    private void EnqueueCurrent()
+    {
+        if (Download.CurrentSpec is not { } spec)
+        {
+            return;
+        }
+
+        _queue.Enqueue(spec);
+        SetEnqueuedStatus(1, spec.DisplayName);
+    }
+
+    /// <summary>把该视频的全部分 P 按当前清晰度加入队列。</summary>
+    [RelayCommand]
+    private void EnqueueAllParts()
+    {
+        if (_metadata is not { } metadata || Download.CurrentSpec is not { } spec || metadata.Parts.Count == 0)
+        {
+            return;
+        }
+
+        var queued = 0;
+
+        foreach (var part in metadata.Parts)
+        {
+            _queue.Enqueue(spec with
+            {
+                Reference = metadata.Reference with { Page = part.Page },
+                PageIndex = part.Page,
+                PartTitle = part.Title,
+                IsMultiPart = true,
+            });
+
+            queued++;
+        }
+
+        SetEnqueuedStatus(queued, metadata.Title);
+        _logger.LogInformation("已把 {Count} 个分 P 加入队列：{Title}", queued, metadata.Title);
+    }
+
+    private void SetEnqueuedStatus(int count, string title)
+    {
+        StatusMessage = count == 1 ? $"已加入队列：{title}" : $"已加入队列：{count} 个分 P（{title}）";
+        HasStatus = true;
     }
 
     private static ContainerChoice ResolveDefaultContainer(AppSettings settings)
