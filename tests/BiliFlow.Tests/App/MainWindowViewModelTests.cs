@@ -77,7 +77,7 @@ public sealed class MainWindowViewModelTests
                 TestDownloads.CreateViewModel(),
                 NullLogger<ProbeViewModel>.Instance),
             new QueueViewModel(new FakeDownloadQueue(), NullLogger<QueueViewModel>.Instance),
-            new HistoryViewModel(),
+            new HistoryViewModel(new FakeHistoryRepository(), new FakeDownloadQueue(), new FakeShellLauncher(), NullLogger<HistoryViewModel>.Instance),
             new SettingsViewModel(new InMemorySettingsService()),
             new ToolchainViewModel());
 }

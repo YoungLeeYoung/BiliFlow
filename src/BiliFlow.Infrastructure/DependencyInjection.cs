@@ -1,5 +1,6 @@
 ﻿using BiliFlow.Core.Abstractions;
 using BiliFlow.Core.Services;
+using BiliFlow.Infrastructure.Data;
 using BiliFlow.Infrastructure.Download;
 using BiliFlow.Infrastructure.Media;
 using BiliFlow.Infrastructure.Metadata;
@@ -8,7 +9,9 @@ using BiliFlow.Infrastructure.Queue;
 using BiliFlow.Infrastructure.Settings;
 using BiliFlow.Infrastructure.Shell;
 using BiliFlow.Infrastructure.Toolchain;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 
 namespace BiliFlow.Infrastructure;
 
@@ -42,6 +45,23 @@ public static class DependencyInjection
         services.AddTransient<IVideoDownloader, YtDlpVideoDownloader>();
         services.AddSingleton<IOutputDirectoryValidator, OutputDirectoryValidator>();
         services.AddSingleton<IShellLauncher, ExplorerShellLauncher>();
+
+        // 历史库：短生命周期 DbContext + 手写 DDL 迁移；仓储同时实现写入端口（IDownloadJournal）。
+        services.AddSingleton(provider =>
+        {
+            var paths = provider.GetRequiredService<IAppPaths>();
+            return new SqliteSchemaMigrator(
+                Path.Combine(paths.DataDirectory, "biliflow.db"),
+                provider.GetRequiredService<ILogger<SqliteSchemaMigrator>>());
+        });
+        services.AddDbContextFactory<BiliFlowDbContext>((provider, options) =>
+        {
+            var migrator = provider.GetRequiredService<SqliteSchemaMigrator>();
+            options.UseSqlite($"Data Source={migrator.DatabasePath}");
+        });
+        services.AddSingleton<SqliteDownloadHistoryRepository>();
+        services.AddSingleton<IDownloadHistoryRepository>(provider => provider.GetRequiredService<SqliteDownloadHistoryRepository>());
+        services.AddSingleton<IDownloadJournal>(provider => provider.GetRequiredService<SqliteDownloadHistoryRepository>());
 
         // 队列：进程内唯一的调度器，构造即开始调度；重试策略可注入（测试用更短的退避）。
         services.AddSingleton(RetryPolicy.Default);

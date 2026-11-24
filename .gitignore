@@ -1,4 +1,4 @@
-## .NET / Visual Studio
+﻿## .NET / Visual Studio
 bin/
 obj/
 [Dd]ebug/
@@ -36,8 +36,10 @@ desktop.ini
 ## Local app data (dev safety net: never commit runtime state)
 *.log
 logs/
-data/
-history.db
+/data/
+*.db
+*.db-shm
+*.db-wal
 history.db-*
 history.db.bak.*
 settings.json

@@ -29,6 +29,9 @@ public static class SerilogSetup
 
         return new LoggerConfiguration()
             .MinimumLevel.ControlledBy(levelSwitch)
+            // EF Core 把每条 SQL 都按 Information 打出来，会把日志冲成 SQL 流水；只在 Warning 起记录。
+            .MinimumLevel.Override("Microsoft.EntityFrameworkCore", LogEventLevel.Warning)
+            .MinimumLevel.Override("Microsoft.EntityFrameworkCore.Database.Command", LogEventLevel.Warning)
             .Enrich.FromLogContext()
             .WriteTo.Console(outputTemplate: ConsoleTemplate, formatProvider: CultureInfo.InvariantCulture)
             .WriteTo.File(

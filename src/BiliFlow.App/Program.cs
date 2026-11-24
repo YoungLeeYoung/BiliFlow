@@ -49,6 +49,10 @@ internal static class Program
             var settings = settingsService.LoadAsync().GetAwaiter().GetResult();
             levelSwitch.MinimumLevel = SerilogSetup.ToEventLevel(settings.LogLevel);
 
+            // 历史库必须在 UI 之前就绪：历史页构造时即读取，僵尸任务修复也在这里完成。
+            var history = host.Services.GetRequiredService<IDownloadHistoryRepository>();
+            history.InitializeAsync().GetAwaiter().GetResult();
+
             Log.Information(
                 "BiliFlow 启动。数据目录：{DataDirectory}，下载目录：{DownloadDirectory}",
                 paths.DataDirectory,

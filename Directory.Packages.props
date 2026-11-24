@@ -1,4 +1,4 @@
-<Project>
+﻿<Project>
 
   <!--
     中央包版本管理（CPM）：所有版本号集中在此，项目文件内不得写 Version。
@@ -28,6 +28,10 @@
     <PackageVersion Include="Serilog.Extensions.Hosting" Version="10.0.0" />
     <PackageVersion Include="Serilog.Sinks.Console" Version="6.1.1" />
     <PackageVersion Include="Serilog.Sinks.File" Version="7.0.0" />
+  </ItemGroup>
+
+  <ItemGroup Label="Data">
+    <PackageVersion Include="Microsoft.EntityFrameworkCore.Sqlite" Version="10.0.15" />
   </ItemGroup>
 
   <ItemGroup Label="Analyzers">

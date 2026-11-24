@@ -12,13 +12,15 @@ BiliFlow 是一个开源的 Windows 桌面 B 站视频下载管理器：粘贴 B
 | M1 | 链接解析（含 b23 短链）、yt-dlp 元数据探测、清晰度/编码枚举 | ✅ 已完成 |
 | M2 | 下载、合流、进度/速度/ETA、取消与续传 | ✅ 已完成 |
 | M3 | 下载队列与并发控制 | ✅ 已完成 |
-| M4 | 下载历史（SQLite） | ⏳ 未开始 |
+| M4 | 下载历史（SQLite 持久化、搜索/筛选/删除/重下） | ✅ 已完成 |
 | M5 | 设置页完善、Cookies（默认关闭）、依赖检测 | ⏳ 未开始 |
 | M6 | 打包发布、许可证与文档收尾 | ⏳ 未开始 |
 
 应用有 5 个可切换页面。**视频探测**页已经打通完整链路：粘贴 BV / av / b23.tv 短链 → 调用 yt-dlp 读取标题、UP 主、时长、封面与全部分 P → 列出该视频**真实可用**的清晰度与编码（含"需合并"标记与兼容性提示）→ 选择容器 → 下载。
 
 下载区域显示实时进度（百分比 / 速度 / 剩余时间 / 已下载与总量 / 当前阶段），可取消，完成后可"打开所在文件夹"。取消会终止 yt-dlp 与 FFmpeg 的整棵进程树，默认保留 `.part` 以便下次续传（可在设置里关闭）。产物路径由 `--print-to-file after_move:filepath` 精确取得，取不到时回退目录扫描并记日志。
+
+**下载历史**页是持久化的：每次下载尝试（首次 + 重试）都会落一行 `DownloadAttempts`，记录标题、UP 主、清晰度、容器、体积、耗时、产物路径、结果与失败原因。关闭应用再打开，历史仍在；支持按标题 / UP 主 / 路径 / BV 号搜索、按结果筛选、分页（每页 20/50/100）、打开所在文件夹、删除记录、删除记录并删文件（需二次确认）、以及按记录重新下载。库在 `%LOCALAPPDATA%\BiliFlow\data\biliflow.db`，建库时开启 WAL 与 5 秒 busy timeout，写操作遇到 `SQLITE_BUSY` 会退避重试；`user_version` 升级前自动备份成 `biliflow.db.v{n}.{时间戳}.bak`。上次被强杀留下的"运行中"记录，启动时会自动修成"已中断"。
 
 **下载队列**页已经接入调度器：单集"加入队列"、多 P"全部加入队列"（每个分 P 一个任务），任务按加入顺序获得并发槽位（上限即设置页的 1–8，改设置立即生效，正在跑的任务不会被掐断）；失败任务按 2s / 4s / 8s 退避自动重试，重试等待期间不占并发槽位；每个任务可单独取消或重试，"取消全部"与"清理已结束"一键处理。队列状态一律以不可变快照经 `JobChanged` 事件推给界面（后台线程 → UI 线程），界面不轮询、不共享可变对象。
 
@@ -98,6 +100,7 @@ BiliFlow.slnx
 - 进程取消 = 终止整棵进程树 + 有界等待；进度只解析 yt-dlp 的机器可读 JSON 模板，不解析终端文本。详见 [docs/adr/0002-process-cancel-and-progress.md](docs/adr/0002-process-cancel-and-progress.md)。
 - 下载产物路径以 `--print-to-file after_move:filepath` 为准，回退到目录扫描；默认不覆盖、默认续传、取消默认保留 `.part`。详见 [docs/adr/0003-download-artifact-and-partial-files.md](docs/adr/0003-download-artifact-and-partial-files.md)。
 - 队列：有界 Channel + 信号量调度，并发上限热更新（提高立即放行、降低等当前任务结束）；失败按 2s/4s/8s 退避且**重试等待期间释放槽位**；状态以不可变 `DownloadJobSnapshot` 经 `JobChanged` 广播，界面只读快照。
+- 历史：SQLite（EF Core 10.0.15）+ **手写 DDL 迁移器**（`PRAGMA user_version`，升级前备份库文件，不依赖 `dotnet-ef`/Design 包）；时间列以 Unix 毫秒存储（SQLite 无法对 `DateTimeOffset` 排序）；写入串行化 + WAL + busy 退避重试；历史写入失败只记日志，绝不影响下载。
 
 `tests/BiliFlow.Tests/Architecture/ArchitectureTests.cs` 会扫描源码文本校验以上约定，违反即构建失败。
 

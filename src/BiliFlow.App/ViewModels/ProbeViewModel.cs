@@ -381,7 +381,11 @@ public partial class ProbeViewModel : PageViewModel
             IsMultiPart: metadata.IsMultiPart,
             CookiesFilePath: settings.CookiesEnabled ? settings.CookiesFilePath : null,
             ExpectedSizeBytes: quality.EstimatedSizeBytes,
-            ExpectedDuration: metadata.Duration);
+            ExpectedDuration: metadata.Duration)
+        {
+            UploaderName = metadata.UploaderName,
+            ThumbnailUrl = metadata.CoverUrl?.ToString(),
+        };
 
         Download.Prepare(spec, settings);
     }

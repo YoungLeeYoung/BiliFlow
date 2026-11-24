@@ -1208,7 +1208,28 @@ private async Task ProbeAsync(CancellationToken ct)
 - [ ] 迁移备份文件生成，且可回滚（手工验证一次）
 - [ ] 单测：仓储 CRUD、分页、级联、`SQLITE_BUSY` 重试
 
+**实施结果（已完成）**
+- [x] 首次运行自动建库；删除库文件后重启可重建（`Recreates_Database_After_File_Deleted`）
+- [x] 下载完成 → 历史出现记录，路径/体积/清晰度/容器/耗时字段准确（`Records_Completion_With_Path_And_Size`）
+- [x] 重启应用后历史完整保留；队列为空，不自动续传（历史只在启动时读库，队列不落盘）
+- [x] 搜索标题/UP 主/路径/BV 号即时生效；**10000 行**数据下第 50 页查询与关键字搜索均在 200ms 断言内通过（用例 `Query_Ten_Thousand_Rows_Pages_Fast`）
+- [x] 删除记录生效；"删除并删文件"真正删文件，且有"再次点击确认"二次确认
+- [x] 级联删除：删 `DownloadItems` 后 `DownloadAttempts` 无残留（`Delete_Cascades_Attempts_And_Can_Delete_File`）
+- [x] 库结构变更前自动备份（`biliflow.db.v{n}.{时间戳}.bak`）；当前仅 v1，实际升级路径在 M5 引入 v2 时再验一次
+- [x] 单测：仓储 CRUD、分页、搜索、级联、启动修复、`SQLITE_BUSY` 退避重试、队列↔历史联动
+
 **退出条件**：完整"下载 → 关闭 → 打开 → 查历史 → 打开文件夹 → 重下"闭环。
+
+**M4 实施记录（与计划的差异必须保留在文档里）**
+1. 不引入 EF Core Migrations：没有 `Microsoft.EntityFrameworkCore.Design`、没有 `dotnet-ef` 工具，改用**手写 DDL + `PRAGMA user_version`** 的 `SqliteSchemaMigrator`。理由是团队只有一个人、S0 阶段表结构简单，迁移器 120 行可读可测，比拖入设计时程序集 + CLI 工具链更轻。升级前自动把库文件复制成 `biliflow.db.v{n}.{yyyyMMdd-HHmmss}.bak`，回滚就是换回备份文件。
+2. 时间列全部用 **Unix 毫秒（INTEGER）** 存储。原因：SQLite 的 EF Core Provider 不支持对 `DateTimeOffset` 做 `ORDER BY`（第一个分页用例直接抛 `NotSupportedException`），而历史列表必须按时间倒序翻页。模型层（`DownloadHistoryEntry`）仍暴露 `DateTimeOffset`，转换只在仓储内部。
+3. 历史记录在**第一次尝试开始时**创建（`BeginAttemptAsync`），不是"加入队列时"。因此排队中从未开始的任务不会污染历史；队列重试复用同一个 `itemId`，每次尝试写一行 `DownloadAttempts`。
+4. 写历史失败**只记日志**（`LogWarning`），绝不影响下载本身——历史是旁路，不是主链路。有专门用例 `Journal_Failure_Does_Not_Break_Download` 守住这条。
+5. 并发：写入用 `SemaphoreSlim` 串行化；建库时开启 `journal_mode=WAL`、`synchronous=NORMAL`、`busy_timeout=5000`；`SaveChanges` 外面再包一层 `SQLITE_BUSY/LOCKED (5/6)` 的 50/100/200ms 退避重试（外部进程占用库时兜底）。
+6. 僵尸修复：`InitializeAsync` 中把 `Outcome == Running` 的记录与尝试改成 `Interrupted`、补 `CompletedAtUtc`、`FailureCode ??= "interrupted"`、message "上次运行未正常结束。"；重复执行计数为 0（幂等）。
+7. 历史列表用 `ItemsControl` 渲染**当前页**（默认 50 条，最多 100 条），没上 `DataGrid`：分页把渲染量压到 100 行以内，虚拟化带不来可感知收益，反而要多写模板。
+8. 行内命令由页面把 `HistoryRowActions` 注入行 ViewModel，模板里不写 `$parent[...]` 查找，绑定路径保持编译期可校验。
+9. 已知限制（进 Backlog）：重新下载只记了清晰度**展示文本**，没有原始 format id，因此"重下"交给 yt-dlp 的 `bv*+ba/b` 选最佳画质；原样复刻同一格式要等 M5 把 `FormatId` 落库。
 
 ---
 

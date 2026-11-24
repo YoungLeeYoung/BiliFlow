@@ -29,6 +29,12 @@ public sealed record DownloadSpec(
     TimeSpan? ExpectedDuration = null,
     bool OverwriteExisting = false)
 {
+    /// <summary>UP 主名称；未知时为空。仅用于历史记录展示。</summary>
+    public string? UploaderName { get; init; }
+
+    /// <summary>封面地址；未知时为空。仅用于历史记录展示（不缓存图片本体）。</summary>
+    public string? ThumbnailUrl { get; init; }
+
     /// <summary>交给 yt-dlp 的规范化地址（多 P 时带 <c>?p=N</c>）。</summary>
     public string CanonicalUrl => Reference.CanonicalUrl;
 

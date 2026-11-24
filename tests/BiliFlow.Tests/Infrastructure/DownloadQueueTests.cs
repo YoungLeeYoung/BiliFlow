@@ -36,6 +36,7 @@ public sealed class DownloadQueueTests
             downloader,
             settings,
             new RetryPolicy(Enumerable.Repeat(TimeSpan.Zero, attempts - 1).ToArray()),
+            new FakeDownloadJournal(),
             NullLogger<DownloadQueue>.Instance);
 
     private static InMemorySettingsService Settings(int concurrency = 1)

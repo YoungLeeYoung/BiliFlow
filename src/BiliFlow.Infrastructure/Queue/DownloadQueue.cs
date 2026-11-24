@@ -33,6 +33,7 @@ public sealed class DownloadQueue : IDownloadQueue, IAsyncDisposable
     private readonly IVideoDownloader _downloader;
     private readonly IAppSettingsService _settings;
     private readonly RetryPolicy _retryPolicy;
+    private readonly IDownloadJournal _journal;
     private readonly ILogger<DownloadQueue> _logger;
 
     private readonly Channel<Job> _channel;
@@ -53,11 +54,13 @@ public sealed class DownloadQueue : IDownloadQueue, IAsyncDisposable
         IVideoDownloader downloader,
         IAppSettingsService settings,
         RetryPolicy retryPolicy,
+        IDownloadJournal journal,
         ILogger<DownloadQueue> logger)
     {
         _downloader = downloader;
         _settings = settings;
         _retryPolicy = retryPolicy;
+        _journal = journal;
         _logger = logger;
 
         _limit = Math.Clamp(settings.Current.MaxConcurrentDownloads, 1, MaxConcurrency);
@@ -317,6 +320,8 @@ public sealed class DownloadQueue : IDownloadQueue, IAsyncDisposable
             _slots.Release();
         }
 
+        await RecordOutcomeAsync(job, outcome).ConfigureAwait(false);
+
         if (outcome != AttemptOutcome.Retry)
         {
             return;
@@ -355,6 +360,18 @@ public sealed class DownloadQueue : IDownloadQueue, IAsyncDisposable
 
         Publish(job);
 
+        try
+        {
+            job.HistoryId = await _journal
+                .BeginAttemptAsync(job.Spec, job.Attempt, job.StartedAt ?? DateTimeOffset.Now, job.HistoryId, CancellationToken.None)
+                .ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            // 历史写失败绝不影响下载。
+            _logger.LogWarning(ex, "写历史（开始）失败，任务 {Id} 继续。", job.Id);
+        }
+
         var progress = new Progress<DownloadProgress>(value => OnProgress(job, value));
 
         try
@@ -368,6 +385,7 @@ public sealed class DownloadQueue : IDownloadQueue, IAsyncDisposable
                 lock (_gate)
                 {
                     job.FilePath = result.FilePath;
+                    job.FileSizeBytes = result.FileSizeBytes;
                     job.Progress = new DownloadProgress(
                         DownloadPhase.Completed,
                         Percent: 100,
@@ -426,6 +444,40 @@ public sealed class DownloadQueue : IDownloadQueue, IAsyncDisposable
 
         Finish(job, DownloadJobState.Failed);
         return AttemptOutcome.Failed;
+    }
+
+    private async Task RecordOutcomeAsync(Job job, AttemptOutcome outcome)
+    {
+        if (job.HistoryId is not { } itemId || itemId == Guid.Empty)
+        {
+            return;
+        }
+
+        // 重试时把本次尝试记为失败，记录本身会在下一次尝试开始时回到"进行中"。
+        var downloadOutcome = outcome switch
+        {
+            AttemptOutcome.Completed => DownloadOutcome.Completed,
+            AttemptOutcome.Canceled => DownloadOutcome.Canceled,
+            _ => DownloadOutcome.Failed,
+        };
+
+        try
+        {
+            await _journal.CompleteAttemptAsync(
+                    itemId,
+                    job.Attempt,
+                    downloadOutcome,
+                    job.FilePath,
+                    job.FileSizeBytes,
+                    job.Failure,
+                    DateTimeOffset.Now,
+                    CancellationToken.None)
+                .ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "写历史（结束）失败，任务 {Id} 忽略。", job.Id);
+        }
     }
 
     private void OnProgress(Job job, DownloadProgress progress)
@@ -569,5 +621,9 @@ public sealed class DownloadQueue : IDownloadQueue, IAsyncDisposable
         public DateTimeOffset? StartedAt { get; set; }
 
         public DateTimeOffset? FinishedAt { get; set; }
+
+        public Guid? HistoryId { get; set; }
+
+        public long? FileSizeBytes { get; set; }
     }
 }
