@@ -23,6 +23,13 @@ public static class FormatSelectionPolicy
     {
         ArgumentNullException.ThrowIfNull(quality);
 
+        if (container is OutputContainer.Mp3 or OutputContainer.M4a)
+        {
+            return ffmpegAvailable
+                ? new FormatSelectionCheck(true, true, "仅保存音频，需要 FFmpeg 和 ffprobe。", null)
+                : new FormatSelectionCheck(false, true, null, AppError.ToolMissingFfmpeg);
+        }
+
         if (quality.RequiresMerge && !ffmpegAvailable)
         {
             return new FormatSelectionCheck(false, true, null, AppError.ToolMissingFfmpeg);

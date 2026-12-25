@@ -240,6 +240,9 @@ public partial class HistoryViewModel : PageViewModel
 
         var page = item.Entry.PageIndex > 1 ? item.Entry.PageIndex : (int?)null;
 
+        var container = Enum.TryParse<OutputContainer>(item.Entry.Container, true, out var parsed) && Enum.IsDefined(parsed)
+            ? parsed : OutputContainer.Mp4;
+        var audio = container is OutputContainer.Mp3 or OutputContainer.M4a;
         var spec = new DownloadSpec(
             Reference: new VideoReference(id, page),
             Title: item.Entry.Title,
@@ -249,11 +252,10 @@ public partial class HistoryViewModel : PageViewModel
             {
                 // 历史只留了展示文本，没有原始格式 ID；重新下载交给 yt-dlp 自己挑最佳画质。
                 Label = item.Entry.QualityLabel ?? "最佳画质",
-                Selector = "bv*+ba/b",
+                Selector = audio ? "ba/b" : "bv*+ba/b",
+                IsAudioOnly = audio,
             },
-            Container: string.Equals(item.Entry.Container, "mkv", StringComparison.OrdinalIgnoreCase)
-                ? OutputContainer.Mkv
-                : OutputContainer.Mp4,
+            Container: container,
             OutputDirectory: directory,
             IsMultiPart: page is not null)
         {

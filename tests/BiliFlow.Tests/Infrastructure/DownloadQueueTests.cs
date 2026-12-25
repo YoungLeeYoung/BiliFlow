@@ -115,7 +115,7 @@ public sealed class DownloadQueueTests
         Guid second;
         await using (var queue = Open(FakeVideoDownloader.Pending()))
         {
-            first = queue.TryEnqueue(Spec("A") with { CookiesFilePath = "secret.txt" }).Id!.Value;
+            first = queue.TryEnqueue(Spec("A") with { CookiesFilePath = "secret.txt", Extras = new MediaExtras(true, true, true, "{title}") }).Id!.Value;
             second = queue.TryEnqueue(Spec("B")).Id!.Value;
             await TestDownloads.WaitUntilAsync(() => queue.Jobs[0].IsActive);
             queue.Jobs[1].State.ShouldBe(DownloadJobState.Pending);
@@ -138,6 +138,7 @@ public sealed class DownloadQueueTests
             queue.ResumeJob(first).ShouldBeTrue();
             await TestDownloads.WaitUntilAsync(() => queue.Jobs[0].IsFinished);
             downloader.Requests.Single().CookiesFilePath.ShouldBeNull();
+            downloader.Requests.Single().Extras.ShouldBe(new MediaExtras(true, true, true, "{title}"));
             downloader.Requests.Single().Quality.Selector.ShouldBe(Spec("A").Quality.Selector);
             queue.Jobs[0].State.ShouldBe(DownloadJobState.Completed);
         }

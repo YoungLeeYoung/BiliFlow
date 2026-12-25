@@ -122,7 +122,7 @@
             </StackPanel>
 
             <StackPanel Spacing="6" IsVisible="{Binding HasQualities}">
-                <TextBlock Text="清晰度与编码" FontWeight="SemiBold" />
+                <TextBlock Text="可用画质或音轨" FontWeight="SemiBold" />
                 <ComboBox ItemsSource="{Binding Qualities}"
                           SelectedItem="{Binding SelectedQuality}"
                           HorizontalAlignment="Stretch">
@@ -147,6 +147,22 @@
                           SelectedItem="{Binding SelectedContainer}"
                           HorizontalAlignment="Left"
                           MinWidth="220" />
+            </StackPanel>
+
+            <StackPanel Spacing="6" IsEnabled="{Binding !IsBusy}">
+                <WrapPanel>
+                    <CheckBox Content="保存字幕" IsChecked="{Binding SaveSubtitles}" Margin="0,0,18,0" />
+                    <CheckBox Content="保存封面" IsChecked="{Binding SaveCover}" Margin="0,0,18,0" />
+                    <CheckBox Content="保存弹幕 XML" IsChecked="{Binding SaveDanmaku}" />
+                </WrapPanel>
+                <TextBlock Text="附属文件仅在视频源提供时保存，和媒体文件放在同一目录。" Opacity="0.7" FontSize="12" />
+                <Expander Header="自定义文件名" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+                    <StackPanel Spacing="6">
+                        <TextBox Text="{Binding NameTemplate}" MaxLength="160" PlaceholderText="留空使用默认名称，例如可填 {uploader} - {title}" />
+                        <TextBlock Text="{Binding TemplateHint}" TextWrapping="Wrap" FontSize="12" Opacity="0.7" />
+                        <TextBlock Text="{Binding NamePreview}" TextWrapping="Wrap" IsVisible="{Binding HasResult}" />
+                    </StackPanel>
+                </Expander>
             </StackPanel>
 
             <StackPanel Spacing="10" IsVisible="{Binding HasBatch}">
@@ -229,7 +245,7 @@
                     IsVisible="{Binding HasChoices}" IsEnabled="{Binding !IsBusy}">
                 <StackPanel Spacing="8">
                     <TextBlock Text="批量选择" FontSize="16" FontWeight="SemiBold" />
-                    <TextBlock Text="会为每项匹配可用画质，优先使用当前选择。多行链接只添加链接指定的分集。"
+                    <TextBlock Text="按各项实际格式匹配。合集默认不勾选，每条视频仅下载链接指定的分集或第一集。"
                                Opacity="0.7" TextWrapping="Wrap" />
                     <ScrollViewer MaxHeight="230">
                         <ItemsControl ItemsSource="{Binding Batch}">

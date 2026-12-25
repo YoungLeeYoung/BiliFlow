@@ -24,6 +24,9 @@ public sealed record VideoMetadata
     /// <summary>全部分 P；单 P 视频为空列表。</summary>
     public IReadOnlyList<VideoPart> Parts { get; init; } = [];
 
+    /// <summary>合集的轻量条目，仅在选中下载时请求完整格式。</summary>
+    public IReadOnlyList<CollectionVideo> Collection { get; init; } = [];
+
     /// <summary>当前选中分 P 的全部可用格式。</summary>
     public IReadOnlyList<VideoFormat> Formats { get; init; } = [];
 
@@ -37,3 +40,5 @@ public sealed record VideoMetadata
             ? Duration.Value.ToString(@"h\:mm\:ss", System.Globalization.CultureInfo.InvariantCulture)
             : Duration.Value.ToString(@"m\:ss", System.Globalization.CultureInfo.InvariantCulture);
 }
+
+public sealed record CollectionVideo(VideoReference Reference, string Title);

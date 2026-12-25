@@ -27,7 +27,7 @@ public partial class SettingsViewModel : ViewModelBase
 
     public IReadOnlyList<int> ConcurrencyOptions { get; } = [1, 2, 3, 4, 5, 6, 7, 8];
     public IReadOnlyList<string> Themes { get; } = ["跟随系统", "浅色", "深色"];
-    public IReadOnlyList<string> Containers { get; } = ["MP4", "MKV"];
+    public IReadOnlyList<string> Containers { get; } = ["MP4", "MKV", "MP3", "M4A"];
     public IReadOnlyList<string> Presets { get; } = ["最高画质", "优先 1080P", "优先 AVC", "优先 HEVC / AV1"];
 
     [ObservableProperty]

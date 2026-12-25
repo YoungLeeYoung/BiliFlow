@@ -24,6 +24,20 @@ namespace BiliFlow.Tests.Integration;
 public sealed class YtDlpLiveTests(ITestOutputHelper output)
 {
     [Fact]
+    public async Task LiveProbe_Collection_ReadsEntriesWithoutDownloading()
+    {
+        if (!TryCreateProvider(out var provider))
+        {
+            return;
+        }
+
+        var metadata = await provider.ProbeUrlAsync("https://space.bilibili.com/2142762/lists/3662502?type=season");
+        metadata.Collection.Count.ShouldBeGreaterThan(1);
+        metadata.Collection.ShouldAllBe(x => !string.IsNullOrWhiteSpace(x.Title));
+        metadata.Parts.ShouldBeEmpty();
+    }
+
+    [Fact]
     public async Task LiveProbe_SingleVideo_ReturnsMetadataAndRealFormats()
     {
         if (!TryCreateProvider(out var provider))

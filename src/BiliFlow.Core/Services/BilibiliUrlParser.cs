@@ -55,10 +55,18 @@ public static partial class BilibiliUrlParser
             return UrlParseResult.ShortLinkFound(uri);
         }
 
+        if (uri.Host.Equals("space.bilibili.com", StringComparison.OrdinalIgnoreCase)
+            && CollectionPath().IsMatch(uri.AbsolutePath))
+        {
+            var series = uri.Query.TrimStart('?').Split('&').Contains("type=series", StringComparer.OrdinalIgnoreCase);
+            var type = series ? "series" : "season";
+            return UrlParseResult.Collection(new Uri($"https://space.bilibili.com{uri.AbsolutePath.TrimEnd('/')}?type={type}"));
+        }
+
         var segments = uri.AbsolutePath.Split('/', StringSplitOptions.RemoveEmptyEntries);
         if (segments.Length < 2 || !segments[0].Equals("video", StringComparison.OrdinalIgnoreCase))
         {
-            return UrlParseResult.Failure("目前只支持视频页面地址（形如 /video/BV...）。");
+            return UrlParseResult.Failure("请使用视频页面或 UP 主空间的合集、系列链接。");
         }
 
         if (!BiliVideoId.TryParse(segments[1], out var id))
@@ -114,6 +122,9 @@ public static partial class BilibiliUrlParser
            || host.EndsWith(".b23.tv", StringComparison.OrdinalIgnoreCase)
            || host.Equals("bili2233.cn", StringComparison.OrdinalIgnoreCase)
            || host.EndsWith(".bili2233.cn", StringComparison.OrdinalIgnoreCase);
+
+    [GeneratedRegex(@"^/[0-9]+/lists/[0-9]+/?$", RegexOptions.CultureInvariant)]
+    private static partial Regex CollectionPath();
 
     private static int? ParsePage(string query)
     {

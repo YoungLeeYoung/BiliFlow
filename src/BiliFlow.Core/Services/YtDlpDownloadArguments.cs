@@ -43,22 +43,35 @@ public static class YtDlpDownloadArguments
             "--trim-filenames", "150",
             "--retries", "3",
             "--paths", spec.OutputDirectory,
-            "--output", OutputTemplate,
+            "--output", MediaFileName.Stem(spec) is { } stem ? stem + ".%(ext)s" : OutputTemplate,
             "--print-to-file", "after_move:filepath", resultFilePath,
             "--format", BuildFormatSelector(spec.Quality),
         };
 
-        // 只有"视频流 + 独立音轨"才需要 FFmpeg；混合流与纯音频不需要指定合并容器。
-        if (spec.Quality.RequiresMerge && !spec.Quality.IsAudioOnly)
+        var extract = spec.Container is OutputContainer.Mp3 or OutputContainer.M4a;
+        if (extract)
         {
-            arguments.Add("--merge-output-format");
-            arguments.Add(ContainerArgument(spec.Container));
+            arguments.AddRange(["--extract-audio", "--audio-format", ContainerArgument(spec.Container)]);
+        }
+        else if (spec.Quality.RequiresMerge && !spec.Quality.IsAudioOnly)
+        {
+            arguments.AddRange(["--merge-output-format", ContainerArgument(spec.Container)]);
+        }
 
-            if (!string.IsNullOrWhiteSpace(ffmpegDirectory))
-            {
-                arguments.Add("--ffmpeg-location");
-                arguments.Add(ffmpegDirectory);
-            }
+        if ((extract || (spec.Quality.RequiresMerge && !spec.Quality.IsAudioOnly)) && !string.IsNullOrWhiteSpace(ffmpegDirectory))
+        {
+            arguments.AddRange(["--ffmpeg-location", ffmpegDirectory]);
+        }
+
+        if (spec.Extras.Cover)
+        {
+            arguments.Add("--write-thumbnail");
+        }
+
+        if (spec.Extras.Subtitles || spec.Extras.Danmaku)
+        {
+            var languages = spec.Extras.Subtitles ? (spec.Extras.Danmaku ? "all" : "all,-danmaku") : "danmaku";
+            arguments.AddRange(["--write-subs", "--sub-langs", languages]);
         }
 
         if (rateLimitMiB > 0)
@@ -97,5 +110,5 @@ public static class YtDlpDownloadArguments
 
     /// <summary>容器枚举到 yt-dlp 参数的映射。</summary>
     public static string ContainerArgument(OutputContainer container)
-        => container == OutputContainer.Mkv ? "mkv" : "mp4";
+        => container.ToString().ToLowerInvariant();
 }

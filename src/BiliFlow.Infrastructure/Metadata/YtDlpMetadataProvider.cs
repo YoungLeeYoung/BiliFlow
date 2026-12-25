@@ -82,6 +82,32 @@ public sealed class YtDlpMetadataProvider : IVideoMetadataProvider
             : new VideoReference(requestedReference.VideoId).CanonicalUrl;
 
         var listJson = await ProbeJsonAsync(executable, baseUrl, flatPlaylist: true, cancellationToken).ConfigureAwait(false);
+        if (listJson.Entries is { Count: > 0 } entries)
+        {
+            var videos = new List<CollectionVideo>();
+            foreach (var entry in entries)
+            {
+                var video = BilibiliUrlParser.TryParse(entry.Url).Reference ?? TryParseJsonId(entry.Id);
+                if (video is not null)
+                {
+                    videos.Add(new CollectionVideo(video, FirstNonEmpty(entry.Title, video.VideoId.Value)!));
+                }
+            }
+
+            if (videos.Count > 0 && (BilibiliUrlParser.TryParse(url).CollectionUrl is not null
+                || videos.Any(x => x.Reference.VideoId != videos[0].Reference.VideoId)))
+            {
+                return new VideoMetadata
+                {
+                    Reference = videos[0].Reference,
+                    Title = listJson.Title ?? "视频合集",
+                    WebpageUrl = uri,
+                    UploaderName = listJson.Uploader,
+                    Collection = videos.DistinctBy(x => x.Reference.CanonicalUrl).ToArray(),
+                };
+            }
+        }
+
         var reference = DeriveReference(listJson, uri, requestedReference);
 
         if (listJson.Entries is { Count: > 0 })
@@ -104,7 +130,7 @@ public sealed class YtDlpMetadataProvider : IVideoMetadataProvider
     }
 
     /// <summary>
-    /// 分 P 列表判定：条目 URL 指向同一个视频号即为分 P，指向不同视频号即为合集（当前不支持）。
+    /// 分 P 列表判定：同一个视频号的不同页面属于分 P。
     /// 实测 B 站 <c>--flat-playlist</c> 的条目不返回标题与时长，因此标题先占位，
     /// 选中某个分 P 后再用该 P 的探测结果回填。
     /// </summary>
@@ -126,16 +152,6 @@ public sealed class YtDlpMetadataProvider : IVideoMetadataProvider
             }
 
             parts.Add(new VideoPart(page, PartTitleNormalizer.Normalize(null, entry.Title, page), ToDuration(entry.Duration)));
-        }
-
-        if (videoIds.Count > 1)
-        {
-            throw new BiliFlowException(
-                AppError.Unsupported with
-                {
-                    UserMessage = "这是一个合集/视频列表，当前版本只支持单个视频（可含分 P）。请在浏览器中打开具体视频后再粘贴地址。",
-                },
-                technicalDetail: $"播放列表包含 {videoIds.Count} 个不同的视频 ID：{string.Join('、', videoIds)}");
         }
 
         if (videoIds.Count == 1 && !videoIds.Contains(playlistVideoId.Value))

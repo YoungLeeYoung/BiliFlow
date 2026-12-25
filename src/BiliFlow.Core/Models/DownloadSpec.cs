@@ -29,6 +29,8 @@ public sealed record DownloadSpec(
     TimeSpan? ExpectedDuration = null,
     bool OverwriteExisting = false)
 {
+    public MediaExtras Extras { get; init; } = new();
+
     /// <summary>UP 主名称；未知时为空。仅用于历史记录展示。</summary>
     public string? UploaderName { get; init; }
 

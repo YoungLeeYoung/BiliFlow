@@ -29,6 +29,16 @@ public sealed class YtDlpVideoDownloaderTests : IDisposable
     }
 
     [Fact]
+    public async Task AudioExtractionCannotReportAnExistingVideoAsSuccess()
+    {
+        var old = Path.Combine(_outputDirectory, "示例标题 [BV1xx411c7mD].mp4");
+        await File.WriteAllTextAsync(old, "prior-download");
+        var spec = CreateSpec() with { Container = OutputContainer.Mp3 };
+        var result = await CreateDownloader(CreateRunner(old)).DownloadAsync(spec, null);
+        result.Succeeded.ShouldBeFalse();
+    }
+
+    [Fact]
     public async Task DownloadAsync_Success_UsesPathReportedByPrintToFile()
     {
         var expectedPath = Path.Combine(_outputDirectory, "示例标题 [BV1xx411c7mD].mp4");

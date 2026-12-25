@@ -25,13 +25,30 @@ public static class FormatCatalogBuilder
 
         var audios = formats.Where(format => format.IsAudioOnly).ToList();
         var videos = formats.Where(format => format.HasVideo).ToList();
-        var bestAudio = SelectBestAudio(audios, container);
+        if (container is OutputContainer.Mp3 or OutputContainer.M4a)
+        {
+            if (audios.Count > 0)
+            {
+                return BuildAudioOnlyCatalog(audios) with { Warning = null };
+            }
+
+            var mixed = videos.Where(x => x.HasAudio).OrderByDescending(x => x.AudioBitrateKbps).FirstOrDefault();
+            return mixed is null ? FormatCatalog.Empty : new FormatCatalog(
+                [new QualityOption
+                {
+                    Label = "从视频提取音频",
+                    Selector = mixed.FormatId,
+                    IsAudioOnly = true,
+                    EstimatedSizeBytes = mixed.FileSizeBytes,
+                }], "没有独立音轨，将下载含声音的视频并提取音频。");
+        }
 
         if (videos.Count == 0)
         {
-            return BuildAudioOnlyCatalog(audios, bestAudio);
+            return BuildAudioOnlyCatalog(audios);
         }
 
+        var bestAudio = SelectBestAudio(audios, container);
         var candidates = new List<Candidate>();
         foreach (var video in videos)
         {
@@ -70,7 +87,7 @@ public static class FormatCatalogBuilder
         return new FormatCatalog(options, warning);
     }
 
-    private static FormatCatalog BuildAudioOnlyCatalog(List<VideoFormat> audios, VideoFormat? bestAudio)
+    private static FormatCatalog BuildAudioOnlyCatalog(List<VideoFormat> audios)
     {
         if (audios.Count == 0)
         {

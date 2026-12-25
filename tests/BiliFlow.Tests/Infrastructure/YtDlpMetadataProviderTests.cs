@@ -129,15 +129,13 @@ public sealed class YtDlpMetadataProviderTests
     }
 
     [Fact]
-    public async Task ProbeUrlAsync_Collection_ThrowsUnsupported()
+    public async Task ProbeUrlAsync_CollectionReturnsSelectableVideos()
     {
         var runner = SingleReply(Fixtures.Read("ytdlp-collection.json"));
-
-        var exception = await Should.ThrowAsync<BiliFlowException>(
-            () => CreateProvider(runner).ProbeUrlAsync("https://www.bilibili.com/video/BV1aa411c7aa"));
-
-        exception.Error.Code.ShouldBe("unsupported");
-        exception.Error.UserMessage.ShouldContain("合集");
+        var metadata = await CreateProvider(runner).ProbeUrlAsync("https://space.bilibili.com/123/lists/456?type=season");
+        metadata.Collection.Select(x => x.Reference.VideoId.Value).ShouldBe(["BV1aa411c7aa", "BV1bb411c7bb"]);
+        metadata.Collection[1].Title.ShouldBe("合集里的第二个视频");
+        metadata.Parts.ShouldBeEmpty();
     }
 
     [Fact]

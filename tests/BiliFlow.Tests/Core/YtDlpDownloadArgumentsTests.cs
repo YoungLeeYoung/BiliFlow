@@ -14,6 +14,58 @@ public sealed class YtDlpDownloadArgumentsTests
     private const string ResultFile = @"C:\Temp\jobs\1\result.txt";
     private const string FfmpegDirectory = @"D:\Github\BiliFlow\tools\ffmpeg";
 
+    [Theory]
+    [InlineData(OutputContainer.Mp3, "mp3")]
+    [InlineData(OutputContainer.M4a, "m4a")]
+    public void AudioExtractionSelectsFfmpegWithoutVideoMerge(OutputContainer container, string format)
+    {
+        var spec = CreateSpec(AudioQuality(), container);
+        var args = YtDlpDownloadArguments.Build(spec, FfmpegDirectory, ResultFile).ToList();
+        args.ShouldContain("--extract-audio");
+        args.ShouldContain("--ffmpeg-location");
+        args.ShouldNotContain("--merge-output-format");
+        args[args.IndexOf("--audio-format") + 1].ShouldBe(format);
+        FormatSelectionPolicy.Evaluate(spec.Quality, container, false).CanProceed.ShouldBeFalse();
+    }
+
+    [Theory]
+    [InlineData(true, false, "all,-danmaku")]
+    [InlineData(false, true, "danmaku")]
+    [InlineData(true, true, "all")]
+    public void SubtitleAndDanmakuSelectionsAreIndependent(bool subtitles, bool danmaku, string languages)
+    {
+        var spec = CreateSpec(MergeQuality(), OutputContainer.Mp4) with
+        {
+            Extras = new MediaExtras(subtitles, true, danmaku),
+        };
+        var args = YtDlpDownloadArguments.Build(spec, FfmpegDirectory, ResultFile).ToList();
+        args.ShouldContain("--write-thumbnail");
+        args.ShouldContain("--write-subs");
+        args[args.IndexOf("--sub-langs") + 1].ShouldBe(languages);
+    }
+
+    [Fact]
+    public void DifferentAudioExportsUseIndependentIntermediateFiles()
+    {
+        var spec = CreateSpec(AudioQuality(), OutputContainer.Mp3);
+        MediaFileName.Stem(spec).ShouldNotBe(MediaFileName.Stem(spec with { Container = OutputContainer.M4a }));
+    }
+
+    [Fact]
+    public void CustomNamingEscapesPathsAndTemplatesAndKeepsPageIdentity()
+    {
+        var spec = CreateSpec(MergeQuality(), OutputContainer.Mp4, 3) with
+        {
+            UploaderName = "../name/%(title)s",
+            Extras = new MediaExtras(NameTemplate: "{uploader} / {title} - P{page} - {partTitle}"),
+        };
+        var name = MediaFileName.Stem(spec).ShouldNotBeNull();
+        name.ShouldNotContain("/");
+        name.ShouldNotContain("%");
+        name.ShouldContain("示例标题 - P003 - 第二个分P");
+        name.ShouldEndWith("[BV1xx411c7mD_p003]");
+    }
+
     [Fact]
     public void RateLimitUsesBytesPerSecond()
     {

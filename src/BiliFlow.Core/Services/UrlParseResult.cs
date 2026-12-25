@@ -3,8 +3,7 @@
 namespace BiliFlow.Core.Services;
 
 /// <summary>
-/// 链接解析结果，三种形态互斥：
-/// 直接得到视频引用（<see cref="Reference"/>）、需要跳转解析的短链（<see cref="ShortLink"/>）、失败（<see cref="Error"/>）。
+/// 视频、短链、合集或错误。
 /// </summary>
 public sealed record UrlParseResult
 {
@@ -20,6 +19,13 @@ public sealed record UrlParseResult
 
     /// <summary>需要跟随跳转的短链（b23.tv 等）。</summary>
     public Uri? ShortLink { get; }
+
+    public Uri? CollectionUrl { get; private init; }
+
+    public string? TargetUrl => Reference?.CanonicalUrl ?? ShortLink?.AbsoluteUri ?? CollectionUrl?.AbsoluteUri;
+
+    public static UrlParseResult Collection(Uri url)
+        => new(null, null, null) { CollectionUrl = url };
 
     /// <summary>失败原因（面向用户的中文文案）。</summary>
     public string? Error { get; }

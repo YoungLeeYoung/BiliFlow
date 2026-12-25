@@ -19,7 +19,7 @@ public sealed class ProbeViewModelTests
 
         viewModel.SelectedContainer.ShouldNotBeNull();
         viewModel.SelectedContainer!.Value.ShouldBe(OutputContainer.Mkv);
-        viewModel.Containers.Count.ShouldBe(2);
+        viewModel.Containers.Count.ShouldBe(4);
         viewModel.HasResult.ShouldBeFalse();
     }
 

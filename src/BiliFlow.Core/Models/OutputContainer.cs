@@ -8,4 +8,7 @@ public enum OutputContainer
 
     /// <summary>MKV：封装能力强，适合 AV1/HEVC + Opus/FLAC 等 MP4 不支持的组合。</summary>
     Mkv,
+
+    Mp3,
+    M4a,
 }

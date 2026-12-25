@@ -218,7 +218,7 @@ public sealed class YtDlpVideoDownloader : IVideoDownloader
                     ? recorded
                     : Path.Combine(spec.OutputDirectory, recorded);
 
-                if (File.Exists(resolved))
+                if (File.Exists(resolved) && MatchesMedia(spec, resolved))
                 {
                     return resolved;
                 }
@@ -258,9 +258,11 @@ public sealed class YtDlpVideoDownloader : IVideoDownloader
 
         var videoId = spec.Reference.VideoId.Value;
 
+        var expectedStem = MediaFileName.Stem(spec);
         var candidates = Directory
             .EnumerateFiles(spec.OutputDirectory, "*", SearchOption.TopDirectoryOnly)
-            .Where(path => IsMediaFile(path))
+            .Where(path => MatchesMedia(spec, path))
+            .Where(path => expectedStem is null || Path.GetFileNameWithoutExtension(path).Equals(expectedStem, StringComparison.OrdinalIgnoreCase))
             .Where(path => Path.GetFileName(path).Contains(videoId, StringComparison.OrdinalIgnoreCase))
             .Select(path => new FileInfo(path))
             .Where(info => info.Length > 0)
@@ -275,6 +277,18 @@ public sealed class YtDlpVideoDownloader : IVideoDownloader
         var found = candidates[0];
         _logger.LogWarning("回退定位到输出文件：{Path}", found.FullName);
         return found.FullName;
+    }
+
+    private static bool MatchesMedia(DownloadSpec spec, string path)
+    {
+        var extension = Path.GetExtension(path);
+        if (spec.Container is OutputContainer.Mp3 or OutputContainer.M4a)
+        {
+            return extension.Equals("." + YtDlpDownloadArguments.ContainerArgument(spec.Container), StringComparison.OrdinalIgnoreCase);
+        }
+
+        return IsMediaFile(path) && (spec.Quality.IsAudioOnly
+            || extension.ToLowerInvariant() is not (".mp3" or ".m4a" or ".aac" or ".opus"));
     }
 
     private static bool IsMediaFile(string path)
@@ -303,10 +317,12 @@ public sealed class YtDlpVideoDownloader : IVideoDownloader
 
         var videoId = spec.Reference.VideoId.Value;
 
+        var stem = MediaFileName.Stem(spec);
         foreach (var path in Directory.EnumerateFiles(spec.OutputDirectory, "*", SearchOption.TopDirectoryOnly))
         {
             var name = Path.GetFileName(path);
-            if (!name.Contains(videoId, StringComparison.OrdinalIgnoreCase))
+            if (!name.Contains(videoId, StringComparison.OrdinalIgnoreCase)
+                || (stem is not null && !name.StartsWith(stem + ".", StringComparison.OrdinalIgnoreCase)))
             {
                 continue;
             }

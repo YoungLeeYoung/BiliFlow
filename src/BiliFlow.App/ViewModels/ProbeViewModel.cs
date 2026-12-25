@@ -28,6 +28,8 @@ public partial class ProbeViewModel : PageViewModel
     [
         new(OutputContainer.Mp4, "MP4 · 兼容性最好"),
         new(OutputContainer.Mkv, "MKV · 支持更多编码组合"),
+        new(OutputContainer.Mp3, "MP3 · 仅音频"),
+        new(OutputContainer.M4a, "M4A · 仅音频"),
     ];
 
     /// <summary>切换分 P 时抑制下拉框自身的重入。</summary>
@@ -49,7 +51,7 @@ public partial class ProbeViewModel : PageViewModel
         IDownloadQueue queue,
         DownloadViewModel download,
         ILogger<ProbeViewModel> logger)
-        : base("新建下载", "粘贴 B 站链接、BV 或 av 号。批量解析时，每行输入一个地址。")
+        : base("新建下载", "粘贴视频、合集、系列链接或 BV / av 号。批量解析时，每行输入一个地址。")
     {
         _metadataProvider = metadataProvider;
         _coverLoader = coverLoader;
@@ -182,16 +184,23 @@ public partial class ProbeViewModel : PageViewModel
             return;
         }
 
-        // 短链交给 yt-dlp 跟随跳转，其他情况用规范化地址。
-        var targetUrl = parsed.RequiresShortLinkResolution
-            ? parsed.ShortLink!.ToString()
-            : parsed.Reference!.CanonicalUrl;
+        var targetUrl = parsed.TargetUrl!;
 
         IsBusy = true;
 
         try
         {
             var metadata = await _metadataProvider.ProbeUrlAsync(targetUrl, cancellationToken).ConfigureAwait(true);
+            if (metadata.Collection.Count > 0)
+            {
+                AddCollection(metadata, new HashSet<string>(StringComparer.Ordinal));
+                HasBatch = true;
+                Download.DirectoryPath = _settings.Current.DownloadDirectory ?? _paths.DefaultDownloadDirectory;
+                HasStatus = true;
+                StatusMessage = $"{metadata.Title} · 共 {Batch.Count} 个视频，勾选后再下载";
+                return;
+            }
+
             ApplyMetadata(metadata);
             await LoadCoverAsync(metadata.CoverUrl, cancellationToken).ConfigureAwait(true);
         }
@@ -271,14 +280,7 @@ public partial class ProbeViewModel : PageViewModel
             }
             SelectedPart = Parts.FirstOrDefault(part => part.Page == metadata.Reference.Page) ?? Parts.FirstOrDefault();
 
-            Qualities.Clear();
-            foreach (var option in catalog.Options)
-            {
-                Qualities.Add(option);
-            }
-
-            HasQualities = Qualities.Count > 0;
-            SelectedQuality = QualityPicker.Choose(Qualities, _settings.Current.Preset);
+            ReplaceQualities(catalog, null);
         }
         finally
         {
@@ -345,6 +347,7 @@ public partial class ProbeViewModel : PageViewModel
 
         _loadedPage = null;
         _metadata = null;
+        NamePreview = null;
         Download.Reset();
     }
 
@@ -382,8 +385,48 @@ public partial class ProbeViewModel : PageViewModel
     /// <summary>清晰度或容器变化时，重建下载描述（不重新探测）。</summary>
     partial void OnSelectedQualityChanged(QualityOption? value) => RefreshDownloadSpec();
 
-    /// <summary>容器变化时，重建下载描述。</summary>
-    partial void OnSelectedContainerChanged(ContainerChoice? value) => RefreshDownloadSpec();
+    private void ReplaceQualities(FormatCatalog catalog, QualityOption? preferred)
+    {
+        Qualities.Clear();
+        foreach (var option in catalog.Options)
+        {
+            Qualities.Add(option);
+        }
+
+        HasQualities = Qualities.Count > 0;
+        SelectedQuality = QualityPicker.Choose(Qualities, _settings.Current.Preset, preferred)
+            ?? QualityPicker.Choose(Qualities, _settings.Current.Preset);
+    }
+
+    /// <summary>容器变化时，从已解析的格式重新选择音轨或视频。</summary>
+    partial void OnSelectedContainerChanged(ContainerChoice? value)
+    {
+        if (_metadata is not { } metadata || value is null)
+        {
+            return;
+        }
+
+        var previous = SelectedQuality;
+        var catalog = FormatCatalogBuilder.Build(metadata.Formats, value.Value);
+        _suppressPartSync = true;
+        try
+        {
+            ReplaceQualities(catalog, previous);
+        }
+        finally
+        {
+            _suppressPartSync = false;
+        }
+
+        SetWarning(catalog.Warning);
+        if (SelectedQuality is null)
+        {
+            Download.Reset();
+            return;
+        }
+
+        RefreshDownloadSpec();
+    }
 
     /// <summary>把当前探测结果 + 选择项转换成下载描述，交给下载区域。</summary>
     private void RefreshDownloadSpec()
@@ -411,10 +454,12 @@ public partial class ProbeViewModel : PageViewModel
             ExpectedSizeBytes: quality.EstimatedSizeBytes,
             ExpectedDuration: metadata.Duration)
         {
+            Extras = Extras,
             UploaderName = metadata.UploaderName,
             ThumbnailUrl = metadata.CoverUrl?.ToString(),
         };
 
+        UpdatePreview(spec);
         Download.Prepare(spec, settings);
     }
 
