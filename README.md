@@ -1,6 +1,8 @@
 ﻿# BiliFlow
 
-BiliFlow 是一个开源的 Windows 桌面 B 站视频下载管理器：粘贴 BV/AV 链接 → 读取真实可用的清晰度与编码 → 选择后自动调用 yt-dlp 下载、FFmpeg 合流 → 队列 / 实时进度 / 历史记录全流程可视。
+BiliFlow 是一个开源的 Windows 桌面 B 站视频下载管理器：粘贴 BV/AV 链接 → 读取真实可用的清晰度与编码 → 选择后自动调用 [yt-dlp](https://github.com/yt-dlp/yt-dlp) 下载、FFmpeg 合流 → 队列 / 实时进度 / 历史记录全流程可视。
+
+本项目使用 [yt-dlp 原仓库](https://github.com/yt-dlp/yt-dlp) 提供的视频解析与下载工具。可从 [yt-dlp 官方发布页](https://github.com/yt-dlp/yt-dlp/releases) 下载最新版本。
 
 > 仅用于下载你**有权保存**的内容（自己的作品、已获授权或平台允许离线保存的内容）。项目不包含任何 DRM 绕过能力。
 
