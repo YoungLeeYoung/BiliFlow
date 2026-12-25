@@ -13,18 +13,26 @@ public partial class QueueItemViewModel : ObservableObject
 {
     private readonly Func<QueueItemViewModel, bool>? _cancel;
     private readonly Func<QueueItemViewModel, bool>? _retry;
+    private readonly Action<QueueItemViewModel>? _togglePause;
+    private readonly Action<QueueItemViewModel>? _runNext;
 
     /// <summary>创建行。</summary>
     /// <param name="snapshot">任务快照。</param>
     /// <param name="cancel">取消回调。</param>
     /// <param name="retry">重试回调。</param>
+    /// <param name="togglePause">暂停或继续回调。</param>
+    /// <param name="runNext">移到队首。</param>
     public QueueItemViewModel(
         DownloadJobSnapshot snapshot,
         Func<QueueItemViewModel, bool>? cancel = null,
-        Func<QueueItemViewModel, bool>? retry = null)
+        Func<QueueItemViewModel, bool>? retry = null,
+        Action<QueueItemViewModel>? togglePause = null,
+        Action<QueueItemViewModel>? runNext = null)
     {
         _cancel = cancel;
         _retry = retry;
+        _togglePause = togglePause;
+        _runNext = runNext;
         Apply(snapshot);
     }
 
@@ -63,6 +71,21 @@ public partial class QueueItemViewModel : ObservableObject
     [ObservableProperty]
     public partial bool IsProgressIndeterminate { get; set; }
 
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(PauseLabel))]
+    public partial bool IsPaused { get; set; }
+
+    [ObservableProperty]
+    public partial bool CanRunNext { get; set; }
+
+    [RelayCommand]
+    private void RunNext() => _runNext?.Invoke(this);
+
+    public string PauseLabel => IsPaused ? "继续" : "暂停";
+
+    [RelayCommand]
+    private void TogglePause() => _togglePause?.Invoke(this);
+
     /// <summary>是否可以取消。</summary>
     [ObservableProperty]
     public partial bool CanCancel { get; set; }
@@ -98,7 +121,9 @@ public partial class QueueItemViewModel : ObservableObject
         IsCompleted = snapshot.State == DownloadJobState.Completed;
         IsFailed = snapshot.State == DownloadJobState.Failed;
         IsCanceled = snapshot.State == DownloadJobState.Canceled;
-        CanCancel = !snapshot.IsFinished;
+        CanRunNext = snapshot.State == DownloadJobState.Pending;
+        IsPaused = snapshot.State == DownloadJobState.Paused;
+        CanCancel = !snapshot.IsFinished && snapshot.State != DownloadJobState.Pausing;
         CanRetry = snapshot.IsFinished && !IsCompleted;
 
         var progress = snapshot.Progress;

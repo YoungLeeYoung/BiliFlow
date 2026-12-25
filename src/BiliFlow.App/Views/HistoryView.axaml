@@ -8,12 +8,7 @@
              x:DataType="vm:HistoryViewModel">
 
     <ScrollViewer>
-        <StackPanel Spacing="12" MaxWidth="1000" HorizontalAlignment="Left" Margin="0,0,16,16">
-
-            <StackPanel Spacing="4">
-                <TextBlock Text="{Binding Title}" FontSize="24" FontWeight="SemiBold" />
-                <TextBlock Text="{Binding Description}" Opacity="0.7" TextWrapping="Wrap" />
-            </StackPanel>
+        <StackPanel Spacing="12" MaxWidth="1000" Margin="0,12,16,16">
 
             <Grid ColumnDefinitions="*,Auto,Auto,Auto">
                 <TextBox Grid.Column="0"

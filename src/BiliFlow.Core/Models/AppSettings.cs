@@ -23,6 +23,12 @@ public sealed record AppSettings
     /// <summary>同时下载的最大任务数。</summary>
     public int MaxConcurrentDownloads { get; init; } = 2;
 
+    /// <summary>解析后优先选用的画质。</summary>
+    public QualityPreset Preset { get; init; }
+
+    /// <summary>每个下载进程的限速，单位 MiB/s。0 为不限速。</summary>
+    public int RateLimitMiB { get; init; }
+
     /// <summary>默认输出容器。</summary>
     public OutputContainer DefaultContainer { get; init; } = OutputContainer.Mp4;
 
@@ -61,6 +67,7 @@ public sealed record AppSettings
         {
             SchemaVersion = CurrentSchemaVersion,
             DownloadDirectory = directory,
+            RateLimitMiB = Math.Clamp(RateLimitMiB, 0, 1024),
             MaxConcurrentDownloads = Math.Clamp(MaxConcurrentDownloads, MinConcurrency, MaxConcurrency),
             CookiesFilePath = string.IsNullOrWhiteSpace(CookiesFilePath) ? null : CookiesFilePath.Trim(),
             YtDlpPath = string.IsNullOrWhiteSpace(YtDlpPath) ? null : YtDlpPath.Trim(),

@@ -92,6 +92,8 @@ internal sealed class FakeDownloadQueue : IDownloadQueue
 
     public IReadOnlyList<DownloadJobSnapshot> Jobs => _jobs;
 
+    public EnqueueResult TryEnqueue(DownloadSpec spec) => new(Enqueue(spec));
+
     public Guid Enqueue(DownloadSpec spec)
     {
         Enqueued.Add(spec);
@@ -112,6 +114,12 @@ internal sealed class FakeDownloadQueue : IDownloadQueue
         JobChanged?.Invoke(this, snapshot);
         return snapshot.Id;
     }
+
+    public bool RunNext(Guid jobId) => _jobs.Any(job => job.Id == jobId && job.State == DownloadJobState.Pending);
+
+    public bool Pause(Guid jobId) => Update(jobId, x => x with { State = DownloadJobState.Paused });
+
+    public bool ResumeJob(Guid jobId) => Update(jobId, x => x with { State = DownloadJobState.Pending });
 
     public bool Retry(Guid jobId)
         => Update(jobId, snapshot => snapshot with
@@ -183,9 +191,15 @@ internal static class TestDownloads
         IVideoDownloader? downloader = null,
         FakeOutputDirectoryValidator? validator = null,
         FakeShellLauncher? shell = null,
-        IToolchainService? toolchain = null)
+        IToolchainService? toolchain = null,
+        IDownloadQueue? queue = null)
         => new(
-            downloader ?? FakeVideoDownloader.Succeeding(),
+            queue ?? (downloader is null ? new FakeDownloadQueue() : new BiliFlow.Infrastructure.Queue.DownloadQueue(
+                downloader,
+                new InMemorySettingsService(),
+                new BiliFlow.Core.Services.RetryPolicy([TimeSpan.Zero]),
+                new FakeDownloadJournal(),
+                NullLogger<BiliFlow.Infrastructure.Queue.DownloadQueue>.Instance)),
             validator ?? new FakeOutputDirectoryValidator(),
             shell ?? new FakeShellLauncher(),
             toolchain ?? FakeToolchainService.Ready(),

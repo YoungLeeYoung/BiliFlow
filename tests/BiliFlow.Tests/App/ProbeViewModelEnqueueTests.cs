@@ -11,21 +11,23 @@ namespace BiliFlow.Tests.App;
 public sealed class ProbeViewModelEnqueueTests
 {
     [Fact]
-    public async Task EnqueueCurrent_Adds_Selected_Quality()
+    public async Task StartTracksQueuedJobAndUsesEditedDirectory()
     {
         var queue = new FakeDownloadQueue();
         var viewModel = Create(queue, BuildMetadata(partCount: 1));
 
         viewModel.InputText = "BV1xx411c7mD";
         await viewModel.AnalyzeCommand.ExecuteAsync(null);
-        viewModel.EnqueueCurrentCommand.Execute(null);
+        viewModel.Download.DirectoryPath = @"D:\临时";
+        var started = viewModel.Download.StartCommand.ExecuteAsync(null);
 
         queue.Enqueued.Count.ShouldBe(1);
         queue.Enqueued[0].Title.ShouldBe("示例标题");
         queue.Enqueued[0].Quality.Height.ShouldBe(1080);
         queue.Enqueued[0].OutputDirectory.ShouldBe(viewModel.Download.DirectoryPath);
-        viewModel.HasStatus.ShouldBeTrue();
-        viewModel.StatusMessage.ShouldNotBeNull().ShouldContain("已加入队列");
+        queue.Cancel(queue.Jobs.Single().Id);
+        await started.WaitAsync(TimeSpan.FromSeconds(3));
+        viewModel.Download.PhaseText.ShouldBe("已取消");
     }
 
     [Fact]
@@ -36,7 +38,7 @@ public sealed class ProbeViewModelEnqueueTests
 
         viewModel.InputText = "BV1xx411c7mD";
         await viewModel.AnalyzeCommand.ExecuteAsync(null);
-        viewModel.EnqueueAllPartsCommand.Execute(null);
+        await viewModel.EnqueueAllPartsCommand.ExecuteAsync(null);
 
         queue.Enqueued.Count.ShouldBe(3);
         queue.Enqueued.Select(spec => spec.PageIndex).ShouldBe([1, 2, 3]);
@@ -51,11 +53,53 @@ public sealed class ProbeViewModelEnqueueTests
         var queue = new FakeDownloadQueue();
         var viewModel = Create(queue, BuildMetadata(partCount: 1));
 
-        viewModel.EnqueueCurrentCommand.Execute(null);
+        viewModel.Download.StartCommand.CanExecute(null).ShouldBeFalse();
         viewModel.EnqueueAllPartsCommand.Execute(null);
 
         queue.Enqueued.ShouldBeEmpty();
         viewModel.HasStatus.ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task BatchSkipsUncheckedPartsAndUsesEditedFolder()
+    {
+        var queue = new FakeDownloadQueue();
+        var vm = Create(queue, BuildMetadata(3));
+        vm.InputText = "BV1xx411c7mD";
+        await vm.AnalyzeCommand.ExecuteAsync(null);
+        vm.Batch[1].Selected = false;
+        vm.Download.DirectoryPath = @"D:\选择";
+        await vm.EnqueueAllPartsCommand.ExecuteAsync(null);
+        queue.Enqueued.Select(x => x.PageIndex).ShouldBe([1, 3]);
+        queue.Enqueued.ShouldAllBe(x => x.OutputDirectory == @"D:\选择");
+    }
+
+    [Fact]
+    public async Task MultipleLinesArePreviewedBeforeDownload()
+    {
+        var queue = new FakeDownloadQueue();
+        var vm = Create(queue, BuildMetadata(1));
+        vm.InputText = "BV1xx411c7mD\nBV1xx411c7mD\ninvalid";
+        await vm.AnalyzeCommand.ExecuteAsync(null);
+        vm.Batch.Count.ShouldBe(1);
+        vm.StatusMessage.ShouldNotBeNull().ShouldContain("失败行号 3");
+        queue.Enqueued.ShouldBeEmpty();
+        await vm.EnqueueAllPartsCommand.ExecuteAsync(null);
+        queue.Enqueued.Count.ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task NewAnalysisDetachesWithoutCancelingThePreviousJob()
+    {
+        var queue = new FakeDownloadQueue();
+        var vm = Create(queue, BuildMetadata(1));
+        vm.InputText = "BV1xx411c7mD";
+        await vm.AnalyzeCommand.ExecuteAsync(null);
+        var running = vm.Download.StartCommand.ExecuteAsync(null);
+        await vm.AnalyzeCommand.ExecuteAsync(null);
+        await running.WaitAsync(TimeSpan.FromSeconds(3));
+        queue.Jobs.Single().IsFinished.ShouldBeFalse();
+        vm.Download.PhaseText.ShouldBe("等待开始");
     }
 
     private static ProbeViewModel Create(FakeDownloadQueue queue, VideoMetadata metadata)
@@ -65,7 +109,7 @@ public sealed class ProbeViewModelEnqueueTests
             new InMemorySettingsService(),
             new TestAppPaths(Path.Combine(Path.GetTempPath(), "biliflow-tests")),
             queue,
-            TestDownloads.CreateViewModel(),
+            TestDownloads.CreateViewModel(queue: queue),
             NullLogger<ProbeViewModel>.Instance);
 
     private static VideoMetadata BuildMetadata(int partCount)

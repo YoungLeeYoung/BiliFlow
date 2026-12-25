@@ -10,20 +10,23 @@ public partial class MainWindowViewModel : ViewModelBase
         ProbeViewModel probe,
         QueueViewModel queue,
         HistoryViewModel history,
-        SettingsViewModel settings,
-        ToolchainViewModel toolchain)
+        SettingsViewModel settings)
     {
+        Queue = queue;
+        Settings = settings;
         NavItems =
         [
-            new NavItemViewModel("视频探测", probe),
-            new NavItemViewModel("下载队列", queue),
-            new NavItemViewModel("下载历史", history),
+            new NavItemViewModel("新建下载", probe),
+            new NavItemViewModel("下载管理", new DownloadsViewModel(queue, history)),
             new NavItemViewModel("设置", settings),
-            new NavItemViewModel("依赖", toolchain),
         ];
 
-        SelectedNav = NavItems[0];
+        SelectedNav = NavItems[queue.PausedCount > 0 ? 1 : 0];
     }
+
+    public QueueViewModel Queue { get; }
+
+    public SettingsViewModel Settings { get; }
 
     /// <summary>导航项集合（顺序即界面顺序）。</summary>
     public IReadOnlyList<NavItemViewModel> NavItems { get; }

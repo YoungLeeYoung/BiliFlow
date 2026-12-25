@@ -15,21 +15,21 @@
     </UserControl.Resources>
 
     <ScrollViewer>
-        <StackPanel Spacing="16" MaxWidth="980" HorizontalAlignment="Left" Margin="0,0,16,16">
+        <StackPanel Spacing="16" MaxWidth="980" Margin="0,0,16,16">
 
             <StackPanel Spacing="4">
-                <TextBlock Text="{Binding Title}" FontSize="24" FontWeight="SemiBold" />
+                <TextBlock Text="{Binding Title}" FontSize="26" FontWeight="SemiBold" />
                 <TextBlock Text="{Binding Description}" Opacity="0.7" TextWrapping="Wrap" />
             </StackPanel>
 
-            <Grid ColumnDefinitions="*,Auto,Auto">
+            <Grid ColumnDefinitions="*,Auto,Auto,Auto">
                 <TextBox Grid.Column="0"
                          Text="{Binding InputText}"
                          PlaceholderText="https://www.bilibili.com/video/BV1xx411c7mD 或 BV 号 / av 号 / b23.tv 短链"
-                         Height="38"
+                         AcceptsReturn="True" TextWrapping="Wrap" MinHeight="56" MaxHeight="130"
                          VerticalContentAlignment="Center" />
                 <Button Grid.Column="1"
-                        Content="解析"
+                        Content="解析" Classes="accent" IsEnabled="{Binding !IsBusy}"
                         Command="{Binding AnalyzeCommand}"
                         Height="38"
                         Padding="24,0"
@@ -37,12 +37,15 @@
                 <Button Grid.Column="2"
                         Content="取消"
                         Command="{Binding AnalyzeCancelCommand}"
-                        IsVisible="{Binding IsBusy}"
+                        IsVisible="{Binding AnalyzeCommand.IsRunning}"
                         Height="38"
                         Padding="20,0"
                         Margin="8,0,0,0" />
+                <Button Grid.Column="3" Content="停止添加" Margin="8,0,0,0"
+                        Command="{Binding EnqueueAllPartsCancelCommand}" IsVisible="{Binding EnqueueAllPartsCommand.IsRunning}" />
             </Grid>
 
+            <TextBlock Text="{Binding StatusMessage}" IsVisible="{Binding HasStatus}" TextWrapping="Wrap" />
             <ProgressBar IsIndeterminate="True" IsVisible="{Binding IsBusy}" Height="4" />
 
             <TextBlock Text="{Binding ErrorMessage}"
@@ -103,8 +106,8 @@
             </Border>
 
             <StackPanel Spacing="6" IsVisible="{Binding HasParts}">
-                <TextBlock Text="选择分 P" FontWeight="SemiBold" />
-                <ComboBox ItemsSource="{Binding Parts}"
+                <TextBlock Text="预览分 P" FontWeight="SemiBold" />
+                <ComboBox IsEnabled="{Binding !IsBusy}" ItemsSource="{Binding Parts}"
                           SelectedItem="{Binding SelectedPart}"
                           HorizontalAlignment="Stretch">
                     <ComboBox.ItemTemplate>
@@ -139,17 +142,20 @@
             </StackPanel>
 
             <StackPanel Spacing="6">
-                <TextBlock Text="容器格式" FontWeight="SemiBold" />
+                <TextBlock Text="文件格式" FontWeight="SemiBold" />
                 <ComboBox ItemsSource="{Binding Containers}"
                           SelectedItem="{Binding SelectedContainer}"
                           HorizontalAlignment="Left"
                           MinWidth="220" />
             </StackPanel>
 
+            <StackPanel Spacing="10" IsVisible="{Binding HasBatch}">
+                <TextBlock Text="批量下载 · 按设置中的画质偏好匹配每个视频" FontWeight="SemiBold" />
+                <TextBox Text="{Binding Download.DirectoryPath}" PlaceholderText="保存目录" />
+            </StackPanel>
+
             <Border IsVisible="{Binding HasResult}"
-                    BorderThickness="1"
-                    CornerRadius="8"
-                    Padding="16"
+                    BorderThickness="1" CornerRadius="10" Padding="16"
                     BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}">
                 <StackPanel Spacing="12">
                     <TextBlock Text="下载" FontSize="16" FontWeight="SemiBold" />
@@ -172,7 +178,7 @@
                     </StackPanel>
 
                     <StackPanel Orientation="Horizontal" Spacing="8">
-                        <Button Content="开始下载"
+                        <Button Content="开始下载" Classes="accent"
                                 Command="{Binding Download.StartCommand}"
                                 Height="36"
                                 Padding="24,0" />
@@ -186,24 +192,6 @@
                                 IsVisible="{Binding Download.HasCompleted}"
                                 Height="36"
                                 Padding="20,0" />
-                    </StackPanel>
-
-                    <StackPanel Orientation="Horizontal" Spacing="8">
-                        <Button Content="加入队列"
-                                Command="{Binding EnqueueCurrentCommand}"
-                                IsEnabled="{Binding HasResult}"
-                                Height="34"
-                                Padding="20,0" />
-                        <Button Content="全部加入队列"
-                                Command="{Binding EnqueueAllPartsCommand}"
-                                IsEnabled="{Binding HasParts}"
-                                Height="34"
-                                Padding="20,0" />
-                        <TextBlock Text="{Binding StatusMessage}"
-                                   IsVisible="{Binding HasStatus}"
-                                   VerticalAlignment="Center"
-                                   Opacity="0.75"
-                                   Margin="8,0,0,0" />
                     </StackPanel>
 
                     <StackPanel Spacing="6" IsVisible="{Binding Download.IsProgressVisible}">
@@ -237,6 +225,27 @@
                 </StackPanel>
             </Border>
 
+            <Border Background="#0D00AEEC" CornerRadius="10" Padding="16"
+                    IsVisible="{Binding HasChoices}" IsEnabled="{Binding !IsBusy}">
+                <StackPanel Spacing="8">
+                    <TextBlock Text="批量选择" FontSize="16" FontWeight="SemiBold" />
+                    <TextBlock Text="会为每项匹配可用画质，优先使用当前选择。多行链接只添加链接指定的分集。"
+                               Opacity="0.7" TextWrapping="Wrap" />
+                    <ScrollViewer MaxHeight="230">
+                        <ItemsControl ItemsSource="{Binding Batch}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:BatchChoice">
+                                    <CheckBox Content="{Binding Title}" IsChecked="{Binding Selected}" />
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+                    <StackPanel Orientation="Horizontal" Spacing="10">
+                        <Button Content="全选 / 清空" Command="{Binding ToggleSelectionCommand}" />
+                        <Button Content="下载选中项" Classes="accent" Command="{Binding EnqueueAllPartsCommand}" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
         </StackPanel>
     </ScrollViewer>
 </UserControl>

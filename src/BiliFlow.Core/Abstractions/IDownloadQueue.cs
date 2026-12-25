@@ -20,11 +20,17 @@ public interface IDownloadQueue
     event EventHandler<DownloadJobSnapshot>? JobChanged;
 
     /// <summary>加入一个下载任务，返回任务 ID。</summary>
-    Guid Enqueue(DownloadSpec spec);
+    EnqueueResult TryEnqueue(DownloadSpec spec);
 
     /// <summary>重试一个已失败/已取消的任务（重置尝试次数）。</summary>
     /// <param name="jobId">任务 ID。</param>
     bool Retry(Guid jobId);
+
+    bool RunNext(Guid jobId);
+
+    bool Pause(Guid jobId);
+
+    bool ResumeJob(Guid jobId);
 
     /// <summary>取消单个任务（排队中的立即取消，运行中的终止进程树）。</summary>
     /// <param name="jobId">任务 ID。</param>

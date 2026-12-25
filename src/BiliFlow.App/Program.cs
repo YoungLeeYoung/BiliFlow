@@ -99,7 +99,6 @@ internal static class Program
         builder.Services.AddTransient<QueueViewModel>();
         builder.Services.AddTransient<HistoryViewModel>();
         builder.Services.AddTransient<SettingsViewModel>();
-        builder.Services.AddTransient<ToolchainViewModel>();
 
         return builder.Build();
     }

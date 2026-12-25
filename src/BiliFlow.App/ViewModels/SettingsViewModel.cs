@@ -1,60 +1,215 @@
-﻿using BiliFlow.Core.Abstractions;
+﻿using System.Text.Json;
+using BiliFlow.Core.Abstractions;
 using BiliFlow.Core.Models;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 
 namespace BiliFlow.App.ViewModels;
 
-/// <summary>设置页：M0 只开放下载目录与并发数，其余项在 M5 补齐。</summary>
 public partial class SettingsViewModel : ViewModelBase
 {
     private readonly IAppSettingsService _settings;
+    private readonly IToolchainService? _tools;
+    private readonly IToolRepair? _repair;
 
-    /// <summary>创建设置页并从当前设置初始化。</summary>
-    public SettingsViewModel(IAppSettingsService settings)
+    public SettingsViewModel(IAppSettingsService settings, IToolchainService? tools = null, IToolRepair? repair = null)
     {
         _settings = settings;
-
+        _tools = tools;
+        _repair = repair;
         var current = settings.Current;
-        DownloadDirectory = current.DownloadDirectory ?? string.Empty;
-        MaxConcurrentDownloads = current.MaxConcurrentDownloads;
+        LoadPreferences(current);
+        YtDlpPath = current.YtDlpPath;
+        FfmpegPath = current.FfmpegPath;
+        CookiesFilePath = current.CookiesFilePath;
+        CookiesEnabled = current.CookiesEnabled;
     }
 
-    /// <summary>并发数可选值。</summary>
     public IReadOnlyList<int> ConcurrencyOptions { get; } = [1, 2, 3, 4, 5, 6, 7, 8];
+    public IReadOnlyList<string> Themes { get; } = ["跟随系统", "浅色", "深色"];
+    public IReadOnlyList<string> Containers { get; } = ["MP4", "MKV"];
+    public IReadOnlyList<string> Presets { get; } = ["最高画质", "优先 1080P", "优先 AVC", "优先 HEVC / AV1"];
 
-    /// <summary>下载目录。</summary>
     [ObservableProperty]
     public partial string DownloadDirectory { get; set; } = string.Empty;
 
-    /// <summary>并发下载数。</summary>
     [ObservableProperty]
-    public partial int MaxConcurrentDownloads { get; set; } = 2;
+    public partial int MaxConcurrentDownloads { get; set; }
 
-    /// <summary>保存结果提示。</summary>
+    [ObservableProperty]
+    public partial int Theme { get; set; }
+
+    [ObservableProperty]
+    public partial int Container { get; set; }
+
+    [ObservableProperty]
+    public partial int Preset { get; set; }
+
+    [ObservableProperty]
+    public partial bool KeepPartialFiles { get; set; }
+
+    [ObservableProperty]
+    public partial int RateLimitMiB { get; set; }
+
+    [ObservableProperty]
+    public partial bool CookiesEnabled { get; set; }
+
+    [ObservableProperty]
+    public partial string? CookiesFilePath { get; set; }
+
+    [ObservableProperty]
+    public partial string? YtDlpPath { get; set; }
+
+    [ObservableProperty]
+    public partial string? FfmpegPath { get; set; }
+
     [ObservableProperty]
     public partial string? StatusMessage { get; set; }
 
-    /// <summary>是否展示保存提示。</summary>
     [ObservableProperty]
     public partial bool HasStatus { get; set; }
 
-    /// <summary>持久化当前表单值。</summary>
+    [ObservableProperty]
+    public partial string Health { get; set; } = "正在检测…";
+
+    [ObservableProperty]
+    public partial string? ToolDetails { get; set; }
+
+    [ObservableProperty]
+    public partial bool Checking { get; set; }
+
+    private void LoadPreferences(AppSettings value)
+    {
+        DownloadDirectory = value.DownloadDirectory ?? string.Empty;
+        MaxConcurrentDownloads = value.MaxConcurrentDownloads;
+        RateLimitMiB = value.RateLimitMiB;
+        KeepPartialFiles = value.KeepPartialFiles;
+        Theme = (int)value.Theme;
+        Container = (int)value.DefaultContainer;
+        Preset = (int)value.Preset;
+    }
+
+    private AppSettings Preferences => new()
+    {
+        DownloadDirectory = DownloadDirectory,
+        MaxConcurrentDownloads = MaxConcurrentDownloads,
+        RateLimitMiB = RateLimitMiB,
+        KeepPartialFiles = KeepPartialFiles,
+        Theme = (AppTheme)Theme,
+        DefaultContainer = (OutputContainer)Container,
+        Preset = (QualityPreset)Preset,
+    };
+
+    public async Task ExportAsync(Stream stream)
+    {
+        await JsonSerializer.SerializeAsync(stream, Preferences).ConfigureAwait(true);
+        Notify("已导出偏好，不包含 Cookies 和可执行文件路径。");
+    }
+
+    public async Task ImportAsync(Stream stream)
+    {
+        var prefs = await JsonSerializer.DeserializeAsync<AppSettings>(stream).ConfigureAwait(true);
+        if (prefs?.SchemaVersion != AppSettings.CurrentSchemaVersion || prefs.DownloadDirectory is null
+            || !Enum.IsDefined(prefs.Theme) || !Enum.IsDefined(prefs.DefaultContainer) || !Enum.IsDefined(prefs.Preset))
+        {
+            throw new JsonException("不支持此配置文件。");
+        }
+
+        LoadPreferences(prefs.Normalized(DownloadDirectory));
+        Notify("已读取偏好，请检查目录后保存。");
+    }
+
+    public void Notify(string message)
+    {
+        StatusMessage = message;
+        HasStatus = true;
+    }
+
     [RelayCommand]
     private async Task SaveAsync()
     {
-        var updated = _settings.Current with
+        var prefs = Preferences;
+        if (CookiesEnabled && (!Path.IsPathFullyQualified(CookiesFilePath ?? "") || !File.Exists(CookiesFilePath)))
         {
-            DownloadDirectory = DownloadDirectory,
-            MaxConcurrentDownloads = MaxConcurrentDownloads,
-        };
+            Notify("请选择存在的 Cookies 文件，或关闭 Cookies。");
+            return;
+        }
 
-        await _settings.SaveAsync(updated).ConfigureAwait(true);
+        if (new[] { YtDlpPath, FfmpegPath }.Any(p => !string.IsNullOrWhiteSpace(p)
+            && (!Path.IsPathFullyQualified(p) || !File.Exists(p) || !p.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))))
+        {
+            Notify("组件路径应指向现有的 exe 文件，留空可自动检测。");
+            return;
+        }
 
-        var saved = _settings.Current;
-        DownloadDirectory = saved.DownloadDirectory ?? string.Empty;
-        MaxConcurrentDownloads = saved.MaxConcurrentDownloads;
-        StatusMessage = $"已保存（{DateTime.Now:HH:mm:ss}）";
-        HasStatus = true;
+        try
+        {
+            await _settings.SaveAsync(prefs with
+            {
+                LogLevel = _settings.Current.LogLevel,
+                CookiesEnabled = CookiesEnabled,
+                CookiesFilePath = CookiesFilePath,
+                YtDlpPath = YtDlpPath,
+                FfmpegPath = FfmpegPath,
+            }).ConfigureAwait(true);
+            LoadPreferences(_settings.Current);
+            Notify($"已保存（{DateTime.Now:HH:mm:ss}）");
+            await DetectAsync().ConfigureAwait(true);
+        }
+        catch (Exception ex)
+        {
+            Notify("保存失败：" + ex.Message);
+        }
+    }
+
+    [RelayCommand]
+    private async Task DetectAsync()
+    {
+        if (_tools is null)
+        {
+            return;
+        }
+
+        Checking = true;
+        Health = "正在检测…";
+        try
+        {
+            var result = await _tools.DetectAsync().ConfigureAwait(true);
+            Health = result.CanProbe && result.CanMerge ? "组件正常" : "请在设置中修复";
+            ToolDetails = result.YtDlp.StatusText + Environment.NewLine + result.Ffmpeg.StatusText;
+        }
+        catch (Exception ex)
+        {
+            Health = "检测失败";
+            ToolDetails = ex.Message;
+        }
+        finally
+        {
+            Checking = false;
+        }
+    }
+
+    [RelayCommand]
+    private async Task RepairAsync(CancellationToken token)
+    {
+        if (_repair is null)
+        {
+            return;
+        }
+
+        Checking = true;
+        try
+        {
+            Notify(await _repair.RestoreAsync(token).ConfigureAwait(true));
+            await DetectAsync().ConfigureAwait(true);
+        }
+        catch (Exception ex)
+        {
+            Notify("修复失败：" + ex.Message);
+        }
+        finally
+        {
+            Checking = false;
+        }
     }
 }

@@ -178,6 +178,25 @@ public sealed class QueueViewModelTests
     private static QueueViewModel Create(FakeDownloadQueue queue)
         => new(queue, NullLogger<QueueViewModel>.Instance);
 
+    [Fact]
+    public void PauseAndResumeActionsKeepTheSameRow()
+    {
+        var queue = new FakeDownloadQueue();
+        queue.Enqueue(CreateSpec());
+        var vm = new QueueViewModel(queue, NullLogger<QueueViewModel>.Instance);
+        var row = vm.Items.Single();
+        row.TogglePauseCommand.Execute(null);
+        vm.PausedCount.ShouldBe(1);
+        row.PauseLabel.ShouldBe("继续");
+        vm.ResumeAllCommand.Execute(null);
+        row.IsPaused.ShouldBeFalse();
+        vm.PauseAllCommand.Execute(null);
+        row.IsPaused.ShouldBeTrue();
+        row.TogglePauseCommand.Execute(null);
+        vm.PausedCount.ShouldBe(0);
+        vm.Items.Single().ShouldBeSameAs(row);
+    }
+
     private static DownloadSpec CreateSpec(string title = "示例标题")
     {
         BiliVideoId.TryParse("BV1xx411c7mD", out var id).ShouldBeTrue();

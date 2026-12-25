@@ -20,7 +20,7 @@ public sealed class DownloadQueueJournalTests
 
         await using var queue = CreateQueue(downloader, journal);
 
-        queue.Enqueue(CreateSpec());
+        queue.TryEnqueue(CreateSpec());
 
         await TestDownloads.WaitUntilAsync(() => queue.Jobs[0].State == DownloadJobState.Completed);
 
@@ -46,7 +46,7 @@ public sealed class DownloadQueueJournalTests
 
         await using var queue = CreateQueue(downloader, journal);
 
-        queue.Enqueue(CreateSpec());
+        queue.TryEnqueue(CreateSpec());
 
         await TestDownloads.WaitUntilAsync(() => queue.Jobs[0].State == DownloadJobState.Completed);
 
@@ -65,7 +65,7 @@ public sealed class DownloadQueueJournalTests
 
         await using var queue = CreateQueue(downloader, journal);
 
-        var id = queue.Enqueue(CreateSpec());
+        var id = queue.TryEnqueue(CreateSpec()).Id!.Value;
         await TestDownloads.WaitUntilAsync(() => queue.Jobs[0].State == DownloadJobState.Running);
 
         queue.Cancel(id).ShouldBeTrue();
@@ -82,7 +82,7 @@ public sealed class DownloadQueueJournalTests
 
         await using var queue = CreateQueue(downloader, journal);
 
-        queue.Enqueue(CreateSpec());
+        queue.TryEnqueue(CreateSpec());
 
         await TestDownloads.WaitUntilAsync(() => queue.Jobs[0].State == DownloadJobState.Completed);
 

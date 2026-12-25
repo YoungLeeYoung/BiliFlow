@@ -36,6 +36,7 @@ public static class DependencyInjection
         // 进程调用是 yt-dlp / FFmpeg 的唯一通道，全局单例即可（无状态，只做进程生命周期管理）。
         services.AddSingleton<IProcessRunner, ProcessRunner>();
         services.AddSingleton<IExecutableSearchPaths, SystemExecutableSearchPaths>();
+        services.AddSingleton<IToolRepair, ToolRepair>();
         services.AddSingleton<IToolchainService, ToolchainService>();
 
         // 元数据探测：每次探测都会启动一个短命进程，无共享状态。
@@ -64,6 +65,7 @@ public static class DependencyInjection
         services.AddSingleton<IDownloadJournal>(provider => provider.GetRequiredService<SqliteDownloadHistoryRepository>());
 
         // 队列：进程内唯一的调度器，构造即开始调度；重试策略可注入（测试用更短的退避）。
+        services.AddSingleton<QueueStore>();
         services.AddSingleton(RetryPolicy.Default);
         services.AddSingleton<IDownloadQueue, DownloadQueue>();
 

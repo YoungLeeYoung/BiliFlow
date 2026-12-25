@@ -13,23 +13,24 @@ namespace BiliFlow.App.ViewModels;
 /// </summary>
 public partial class DownloadViewModel : ObservableObject
 {
-    private readonly IVideoDownloader _downloader;
+    private readonly IDownloadQueue _queue;
     private readonly IOutputDirectoryValidator _validator;
     private readonly IShellLauncher _shell;
     private readonly IToolchainService _toolchain;
     private readonly ILogger<DownloadViewModel> _logger;
 
     private DownloadSpec? _spec;
+    private TaskCompletionSource<DownloadJobSnapshot?>? _observed;
 
     /// <summary>创建实例。</summary>
     public DownloadViewModel(
-        IVideoDownloader downloader,
+        IDownloadQueue queue,
         IOutputDirectoryValidator validator,
         IShellLauncher shell,
         IToolchainService toolchain,
         ILogger<DownloadViewModel> logger)
     {
-        _downloader = downloader;
+        _queue = queue;
         _validator = validator;
         _shell = shell;
         _toolchain = toolchain;
@@ -102,9 +103,6 @@ public partial class DownloadViewModel : ObservableObject
     [ObservableProperty]
     public partial string? LastFilePath { get; set; }
 
-    /// <summary>当前准备好的下载描述（未准备时为空），供加入队列使用。</summary>
-    public DownloadSpec? CurrentSpec => _spec;
-
     /// <summary>为新的探测结果准备下载目标。</summary>
     /// <param name="spec">下载描述（目录取自设置）。</param>
     /// <param name="settings">当前设置。</param>
@@ -112,9 +110,14 @@ public partial class DownloadViewModel : ObservableObject
     {
         ArgumentNullException.ThrowIfNull(spec);
 
+        if (_spec is null || DirectoryPath == _spec.OutputDirectory)
+        {
+            DirectoryPath = spec.OutputDirectory;
+        }
+
+        Detach();
         _spec = spec;
         HasSpec = true;
-        DirectoryPath = spec.OutputDirectory;
 
         ClearOutcome();
 
@@ -148,6 +151,7 @@ public partial class DownloadViewModel : ObservableObject
     /// <summary>清空下载目标（例如重新探测或探测失败）。</summary>
     public void Reset()
     {
+        Detach();
         _spec = null;
         HasSpec = false;
         IsProgressVisible = false;
@@ -156,6 +160,14 @@ public partial class DownloadViewModel : ObservableObject
         ProgressValue = 0;
         DirectoryPath = string.Empty;
         ClearOutcome();
+    }
+
+    // 用户可继续解析其他视频，先前的任务仍由下载管理页跟踪。
+    private void Detach()
+    {
+        _observed?.TrySetResult(null);
+        _observed = null;
+        IsDownloading = false;
     }
 
     /// <summary>开始下载。</summary>
@@ -199,13 +211,65 @@ public partial class DownloadViewModel : ObservableObject
         SummaryText = null;
         BytesText = null;
 
-        var progress = new Progress<DownloadProgress>(OnProgress);
+        var completion = _observed = new TaskCompletionSource<DownloadJobSnapshot?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        IProgress<DownloadJobSnapshot> updates = new Progress<DownloadJobSnapshot>(snapshot =>
+        {
+            if (completion.Task.IsCompleted)
+            {
+                return;
+            }
 
+            PhaseText = snapshot.StateText;
+            if (snapshot.Progress is { } progress && snapshot.State is DownloadJobState.Running or DownloadJobState.Completed)
+            {
+                OnProgress(progress);
+            }
+
+            if (snapshot.IsFinished || snapshot.State == DownloadJobState.Paused)
+            {
+                completion.TrySetResult(snapshot);
+            }
+        });
+
+        void Observe(object? sender, DownloadJobSnapshot snapshot)
+        {
+            // 在入队前订阅，避免漏掉同步完成的任务。每个请求使用独立的不可变描述。
+            if (ReferenceEquals(snapshot.Spec, effectiveSpec))
+            {
+                updates.Report(snapshot);
+            }
+        }
+
+        _queue.JobChanged += Observe;
         try
         {
-            var result = await _downloader.DownloadAsync(effectiveSpec, progress, cancellationToken).ConfigureAwait(true);
+            var admission = _queue.TryEnqueue(effectiveSpec);
+            if (admission.Id is not { } id)
+            {
+                ShowFailure(AppError.Unknown with { UserMessage = admission.Error ?? "无法加入队列" });
+                return;
+            }
 
-            if (result is { Succeeded: true, FilePath: { } filePath })
+            using var registration = cancellationToken.Register(() => _queue.Cancel(id));
+            var result = await completion.Task.ConfigureAwait(true);
+            if (result is null || _observed != completion)
+            {
+                return;
+            }
+
+            if (result.State == DownloadJobState.Paused)
+            {
+                PhaseText = "已暂停，可在下载管理中继续";
+                SummaryText = null;
+                BytesText = null;
+            }
+            else if (result.State == DownloadJobState.Canceled)
+            {
+                PhaseText = "已取消";
+                SummaryText = null;
+                BytesText = null;
+            }
+            else if (result is { State: DownloadJobState.Completed, FilePath: { } filePath })
             {
                 LastFilePath = filePath;
                 HasCompleted = true;
@@ -219,14 +283,6 @@ public partial class DownloadViewModel : ObservableObject
                 ShowFailure(result.Failure ?? AppError.Unknown);
             }
         }
-        catch (OperationCanceledException)
-        {
-            _logger.LogInformation("用户取消了下载。");
-            PhaseText = "已取消";
-            SummaryText = null;
-            BytesText = null;
-            IsProgressIndeterminate = false;
-        }
         catch (Exception ex)
         {
             _logger.LogError(ex, "下载出现未预期的错误。");
@@ -234,6 +290,8 @@ public partial class DownloadViewModel : ObservableObject
         }
         finally
         {
+            _queue.JobChanged -= Observe;
+            _observed = null;
             IsDownloading = false;
             IsProgressIndeterminate = false;
         }

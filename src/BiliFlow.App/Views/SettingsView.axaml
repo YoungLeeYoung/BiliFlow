@@ -7,36 +7,66 @@
              x:Class="BiliFlow.App.Views.SettingsView"
              x:DataType="vm:SettingsViewModel">
 
-    <ScrollViewer>
-        <StackPanel Spacing="18" MaxWidth="720" HorizontalAlignment="Left">
-
-            <StackPanel Spacing="4">
-                <TextBlock Text="设置" FontSize="24" FontWeight="SemiBold" />
-                <TextBlock Text="设置保存在 %APPDATA%\BiliFlow\settings.json，可直接编辑。" Opacity="0.7" />
+    <Grid RowDefinitions="Auto,*,Auto" RowSpacing="12">
+        <TextBlock Text="设置" FontSize="26" FontWeight="SemiBold" />
+        <ScrollViewer Grid.Row="1">
+            <StackPanel Spacing="14" Margin="0,0,16,8">
+                <TextBlock Text="下载偏好" FontSize="17" FontWeight="SemiBold" />
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                    <TextBox Text="{Binding DownloadDirectory}" PlaceholderText="默认保存目录" />
+                    <Button Grid.Column="1" Content="浏览…" Click="BrowseDirectory" />
+                </Grid>
+                <Grid ColumnDefinitions="*,*,*,*" ColumnSpacing="12">
+                    <StackPanel Grid.Column="0" Spacing="6">
+                        <TextBlock Text="默认画质" />
+                        <ComboBox HorizontalAlignment="Stretch" ItemsSource="{Binding Presets}" SelectedIndex="{Binding Preset}" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Spacing="6">
+                        <TextBlock Text="文件格式" />
+                        <ComboBox HorizontalAlignment="Stretch" ItemsSource="{Binding Containers}" SelectedIndex="{Binding Container}" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="2" Spacing="6">
+                        <TextBlock Text="同时下载" />
+                        <ComboBox HorizontalAlignment="Stretch" ItemsSource="{Binding ConcurrencyOptions}" SelectedItem="{Binding MaxConcurrentDownloads}" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="3" Spacing="6">
+                        <TextBlock Text="外观" />
+                        <ComboBox HorizontalAlignment="Stretch" ItemsSource="{Binding Themes}" SelectedIndex="{Binding Theme}" />
+                    </StackPanel>
+                </Grid>
+                <StackPanel Orientation="Horizontal" Spacing="12">
+                    <TextBlock Text="单任务限速" VerticalAlignment="Center" />
+                    <NumericUpDown Value="{Binding RateLimitMiB}" Minimum="0" Maximum="1024" Increment="1" FormatString="0" Width="118" />
+                    <TextBlock Text="MiB/s · 0 表示不限速，新启动或继续的任务生效" Opacity="0.7" VerticalAlignment="Center" />
+                </StackPanel>
+                <CheckBox Content="取消下载时保留未完成文件，方便下次续传" IsChecked="{Binding KeepPartialFiles}" />
+                <Border Padding="16" Background="#1000AEEC" CornerRadius="10">
+                    <StackPanel Spacing="10">
+                        <TextBlock Text="下载组件" FontSize="17" FontWeight="SemiBold" />
+                        <SelectableTextBlock Text="{Binding ToolDetails}" TextWrapping="Wrap" />
+                        <TextBox Text="{Binding YtDlpPath}" PlaceholderText="yt-dlp.exe 路径 · 留空自动检测" />
+                        <TextBox Text="{Binding FfmpegPath}" PlaceholderText="ffmpeg.exe 路径 · 留空自动检测" />
+                        <StackPanel Orientation="Horizontal" Spacing="8" IsEnabled="{Binding !Checking}">
+                            <Button Content="重新检测" Command="{Binding DetectCommand}" />
+                            <Button Content="修复缺失组件" Command="{Binding RepairCommand}" />
+                        </StackPanel>
+                        <TextBlock Text="保存后应用自定义路径。修复仅从本地 tools 目录复制经校验的缺失文件。"
+                                   Opacity="0.7" TextWrapping="Wrap" />
+                    </StackPanel>
+                </Border>
+                <CheckBox Content="使用我的 Cookies 文件" IsChecked="{Binding CookiesEnabled}" />
+                <TextBox Text="{Binding CookiesFilePath}" IsEnabled="{Binding CookiesEnabled}"
+                         PlaceholderText="Netscape 格式 cookies.txt 的完整路径" />
+                <TextBlock Text="仅使用自己的文件，请勿分享。偏好备份不包含 Cookies 和组件路径。" Opacity="0.7" TextWrapping="Wrap" />
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <Button Content="导入偏好" Click="Import" />
+                    <Button Content="导出偏好" Click="Export" />
+                </StackPanel>
             </StackPanel>
-
-            <StackPanel Spacing="6">
-                <TextBlock Text="下载目录" FontWeight="SemiBold" />
-                <TextBox Text="{Binding DownloadDirectory}" Height="36" VerticalContentAlignment="Center" />
-                <TextBlock Text="目录不存在时会自动创建；不可写时会在下载前给出提示。" Opacity="0.6" FontSize="12" />
-            </StackPanel>
-
-            <StackPanel Spacing="6">
-                <TextBlock Text="同时下载任务数" FontWeight="SemiBold" />
-                <ComboBox ItemsSource="{Binding ConcurrencyOptions}"
-                          SelectedItem="{Binding MaxConcurrentDownloads}"
-                          Width="120"
-                          HorizontalAlignment="Left" />
-                <TextBlock Text="取值范围 1–8，默认 2。" Opacity="0.6" FontSize="12" />
-            </StackPanel>
-
-            <StackPanel Orientation="Horizontal" Spacing="12">
-                <Button Content="保存" Command="{Binding SaveCommand}" Padding="20,0" Height="36" />
-                <TextBlock Text="{Binding StatusMessage}"
-                           IsVisible="{Binding HasStatus}"
-                           VerticalAlignment="Center"
-                           Opacity="0.75" />
-            </StackPanel>
-        </StackPanel>
-    </ScrollViewer>
+        </ScrollViewer>
+        <Grid Grid.Row="2" ColumnDefinitions="Auto,*" ColumnSpacing="16">
+            <Button Content="保存设置" Classes="accent" IsEnabled="{Binding !Checking}" Command="{Binding SaveCommand}" />
+            <TextBlock Grid.Column="1" Text="{Binding StatusMessage}" TextWrapping="Wrap" VerticalAlignment="Center" />
+        </Grid>
+    </Grid>
 </UserControl>

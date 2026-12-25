@@ -21,7 +21,8 @@ public static class YtDlpDownloadArguments
     /// <param name="spec">下载描述。</param>
     /// <param name="ffmpegDirectory">FFmpeg 所在目录；仅在需要合并时写入参数。</param>
     /// <param name="resultFilePath">接收最终文件路径的文件（<c>--print-to-file after_move:filepath</c>）。</param>
-    public static IReadOnlyList<string> Build(DownloadSpec spec, string? ffmpegDirectory, string resultFilePath)
+    /// <param name="rateLimitMiB">每个任务的限速（MiB/s），0 表示不限速。</param>
+    public static IReadOnlyList<string> Build(DownloadSpec spec, string? ffmpegDirectory, string resultFilePath, int rateLimitMiB = 0)
     {
         ArgumentNullException.ThrowIfNull(spec);
         ArgumentException.ThrowIfNullOrWhiteSpace(spec.OutputDirectory);
@@ -58,6 +59,12 @@ public static class YtDlpDownloadArguments
                 arguments.Add("--ffmpeg-location");
                 arguments.Add(ffmpegDirectory);
             }
+        }
+
+        if (rateLimitMiB > 0)
+        {
+            arguments.Add("--limit-rate");
+            arguments.Add((rateLimitMiB * 1024L * 1024L).ToString(System.Globalization.CultureInfo.InvariantCulture));
         }
 
         if (!string.IsNullOrWhiteSpace(spec.CookiesFilePath))

@@ -32,6 +32,7 @@ public partial class ProbeViewModel : PageViewModel
 
     /// <summary>切换分 P 时抑制下拉框自身的重入。</summary>
     private bool _suppressPartSync;
+    private readonly SynchronizationContext? _context = SynchronizationContext.Current;
 
     /// <summary>当前已加载的分 P（用于判断是否需要重新探测）。</summary>
     private int? _loadedPage;
@@ -48,7 +49,7 @@ public partial class ProbeViewModel : PageViewModel
         IDownloadQueue queue,
         DownloadViewModel download,
         ILogger<ProbeViewModel> logger)
-        : base("视频探测", "粘贴 B 站视频链接或 BV / av 号，读取真实可用的清晰度与编码。")
+        : base("新建下载", "粘贴 B 站链接、BV 或 av 号。批量解析时，每行输入一个地址。")
     {
         _metadataProvider = metadataProvider;
         _coverLoader = coverLoader;
@@ -136,6 +137,7 @@ public partial class ProbeViewModel : PageViewModel
 
     /// <summary>是否有分 P 列表。</summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasChoices))]
     public partial bool HasParts { get; set; }
 
     /// <summary>当前选中的分 P。</summary>
@@ -165,6 +167,13 @@ public partial class ProbeViewModel : PageViewModel
     private async Task AnalyzeAsync(CancellationToken cancellationToken)
     {
         ClearResult();
+
+        var lines = InputText.Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+        if (lines.Length > 1)
+        {
+            await AnalyzeBatchAsync(lines, cancellationToken).ConfigureAwait(true);
+            return;
+        }
 
         var parsed = BilibiliUrlParser.TryParse(InputText);
         if (parsed.Failed)
@@ -256,6 +265,10 @@ public partial class ProbeViewModel : PageViewModel
             }
 
             HasParts = Parts.Count > 0;
+            foreach (var part in Parts)
+            {
+                Batch.Add(new BatchChoice(part.DisplayText, metadata, part));
+            }
             SelectedPart = Parts.FirstOrDefault(part => part.Page == metadata.Reference.Page) ?? Parts.FirstOrDefault();
 
             Qualities.Clear();
@@ -265,7 +278,7 @@ public partial class ProbeViewModel : PageViewModel
             }
 
             HasQualities = Qualities.Count > 0;
-            SelectedQuality = Qualities.FirstOrDefault();
+            SelectedQuality = QualityPicker.Choose(Qualities, _settings.Current.Preset);
         }
         finally
         {
@@ -304,6 +317,9 @@ public partial class ProbeViewModel : PageViewModel
 
     private void ClearResult()
     {
+        Batch.Clear();
+        HasBatch = false;
+        HasStatus = false;
         HasError = false;
         ErrorMessage = null;
         HasWarning = false;
@@ -347,7 +363,19 @@ public partial class ProbeViewModel : PageViewModel
 
     private void OnSettingsChanged(object? sender, AppSettings settings)
     {
+        if (_context is not null && SynchronizationContext.Current != _context)
+        {
+            _context.Post(_ => ApplySettings(settings), null);
+            return;
+        }
+
+        ApplySettings(settings);
+    }
+
+    private void ApplySettings(AppSettings settings)
+    {
         SelectedContainer = ResolveDefaultContainer(settings);
+        SelectedQuality = QualityPicker.Choose(Qualities, settings.Preset);
         RefreshDownloadSpec();
     }
 
@@ -397,53 +425,6 @@ public partial class ProbeViewModel : PageViewModel
     /// <summary>是否有入队结果可显示。</summary>
     [ObservableProperty]
     public partial bool HasStatus { get; set; }
-
-    /// <summary>把当前选择的清晰度加入下载队列。</summary>
-    [RelayCommand]
-    private void EnqueueCurrent()
-    {
-        if (Download.CurrentSpec is not { } spec)
-        {
-            return;
-        }
-
-        _queue.Enqueue(spec);
-        SetEnqueuedStatus(1, spec.DisplayName);
-    }
-
-    /// <summary>把该视频的全部分 P 按当前清晰度加入队列。</summary>
-    [RelayCommand]
-    private void EnqueueAllParts()
-    {
-        if (_metadata is not { } metadata || Download.CurrentSpec is not { } spec || metadata.Parts.Count == 0)
-        {
-            return;
-        }
-
-        var queued = 0;
-
-        foreach (var part in metadata.Parts)
-        {
-            _queue.Enqueue(spec with
-            {
-                Reference = metadata.Reference with { Page = part.Page },
-                PageIndex = part.Page,
-                PartTitle = part.Title,
-                IsMultiPart = true,
-            });
-
-            queued++;
-        }
-
-        SetEnqueuedStatus(queued, metadata.Title);
-        _logger.LogInformation("已把 {Count} 个分 P 加入队列：{Title}", queued, metadata.Title);
-    }
-
-    private void SetEnqueuedStatus(int count, string title)
-    {
-        StatusMessage = count == 1 ? $"已加入队列：{title}" : $"已加入队列：{count} 个分 P（{title}）";
-        HasStatus = true;
-    }
 
     private static ContainerChoice ResolveDefaultContainer(AppSettings settings)
     {

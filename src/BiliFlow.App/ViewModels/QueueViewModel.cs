@@ -53,6 +53,30 @@ public partial class QueueViewModel : PageViewModel
     [ObservableProperty]
     public partial bool HasStatus { get; set; }
 
+    [ObservableProperty]
+    public partial int PausedCount { get; set; }
+
+    [RelayCommand]
+    private void PauseAll()
+    {
+        var count = _queue.Jobs.Count(x => _queue.Pause(x.Id));
+        SetStatus($"已请求暂停 {count} 个任务。");
+    }
+
+    [RelayCommand]
+    private void ResumeAll()
+    {
+        var count = _queue.Jobs.Count(x => x.State == DownloadJobState.Paused && _queue.ResumeJob(x.Id));
+        SetStatus($"已继续 {count} 个任务。");
+    }
+
+    private void TogglePause(QueueItemViewModel row)
+    {
+        var resume = row.IsPaused;
+        var accepted = resume ? _queue.ResumeJob(row.Id) : _queue.Pause(row.Id);
+        SetStatus(accepted ? (resume ? "已继续：" : "已请求暂停：") + row.Title : "状态已改变或队列已满，请稍后再试。");
+    }
+
     /// <summary>取消全部未完成任务。</summary>
     [RelayCommand]
     private void CancelAll()
@@ -87,7 +111,10 @@ public partial class QueueViewModel : PageViewModel
     }
 
     private QueueItemViewModel CreateRow(DownloadJobSnapshot snapshot)
-        => new(snapshot, RequestCancel, RequestRetry);
+        => new(snapshot, RequestCancel, RequestRetry, TogglePause, RunNext);
+
+    private void RunNext(QueueItemViewModel row)
+        => SetStatus(_queue.RunNext(row.Id) ? $"下一个下载：{row.Title}" : "此任务已离开等待队列。");
 
     private bool RequestCancel(QueueItemViewModel row)
     {
@@ -106,10 +133,13 @@ public partial class QueueViewModel : PageViewModel
     private void OnJobChanged(object? sender, DownloadJobSnapshot snapshot)
         => ApplyOnUi(() => Apply(snapshot));
 
+    public event EventHandler<DownloadJobSnapshot>? JobEnded;
+
     private void Apply(DownloadJobSnapshot snapshot)
     {
         var existing = Items.FirstOrDefault(row => row.Id == snapshot.Id);
 
+        var wasFinished = existing is { IsCompleted: true } or { IsFailed: true } or { IsCanceled: true };
         if (existing is null)
         {
             Items.Add(CreateRow(snapshot));
@@ -120,10 +150,15 @@ public partial class QueueViewModel : PageViewModel
         }
 
         UpdateSummary();
+        if (!wasFinished && snapshot.State is DownloadJobState.Completed or DownloadJobState.Failed)
+        {
+            JobEnded?.Invoke(this, snapshot);
+        }
     }
 
     private void UpdateSummary()
     {
+        PausedCount = Items.Count(row => row.IsPaused);
         HasItems = Items.Count > 0;
 
         if (!HasItems)
@@ -132,12 +167,12 @@ public partial class QueueViewModel : PageViewModel
             return;
         }
 
-        var running = Items.Count(row => !row.IsCompleted && !row.IsFailed && !row.IsCanceled && row.CanCancel);
+        var running = Items.Count(row => !row.IsCompleted && !row.IsFailed && !row.IsCanceled && !row.IsPaused && row.CanCancel);
         var completed = Items.Count(row => row.IsCompleted);
         var failed = Items.Count(row => row.IsFailed);
         var canceled = Items.Count(row => row.IsCanceled);
 
-        SummaryText = $"共 {Items.Count} 个任务：进行中/等待 {running} · 已完成 {completed} · 失败 {failed} · 已取消 {canceled}";
+        SummaryText = $"共 {Items.Count} 个任务：进行中/等待 {running} · 暂停 {PausedCount} · 已完成 {completed} · 失败 {failed} · 已取消 {canceled}";
     }
 
     private void ApplyOnUi(Action action)

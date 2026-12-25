@@ -15,6 +15,15 @@ public sealed class YtDlpDownloadArgumentsTests
     private const string FfmpegDirectory = @"D:\Github\BiliFlow\tools\ffmpeg";
 
     [Fact]
+    public void RateLimitUsesBytesPerSecond()
+    {
+        var spec = CreateSpec(MergeQuality(), OutputContainer.Mp4, page: 3);
+        var arguments = YtDlpDownloadArguments.Build(spec, FfmpegDirectory, ResultFile, 2).ToList();
+        arguments.ShouldContain("--limit-rate");
+        arguments[arguments.IndexOf("--limit-rate") + 1].ShouldBe("2097152");
+    }
+
+    [Fact]
     public void Build_MergeQuality_IncludesMergeAndFfmpegLocation()
     {
         var spec = CreateSpec(MergeQuality(), OutputContainer.Mp4, page: 3);

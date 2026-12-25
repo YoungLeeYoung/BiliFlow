@@ -12,6 +12,15 @@ namespace BiliFlow.Tests.Infrastructure;
 /// <summary>队列调度：FIFO、并发上限、退避重试、取消与清理。</summary>
 public sealed class DownloadQueueTests
 {
+    private sealed class QueueTestFolder : IDisposable
+    {
+        private readonly DirectoryInfo _directory = Directory.CreateTempSubdirectory("biliflow-queue-");
+
+        public string DirectoryPath => _directory.FullName;
+
+        public void Dispose() => _directory.Delete(recursive: true);
+    }
+
     private static DownloadSpec Spec(string title = "标题")
         => new(
             Reference: new VideoReference(ParseId("BV1xx411c7mD")),
@@ -20,7 +29,7 @@ public sealed class DownloadQueueTests
             PartTitle: null,
             Quality: new QualityOption { Label = "1080P", Selector = "bv*+ba/b", Height = 1080 },
             Container: OutputContainer.Mp4,
-            OutputDirectory: @"D:\Videos");
+            OutputDirectory: Path.Combine(@"D:\Videos", title));
 
     private static BiliVideoId ParseId(string text)
     {
@@ -43,6 +52,126 @@ public sealed class DownloadQueueTests
         => new(new AppSettings { MaxConcurrentDownloads = concurrency });
 
     [Fact]
+    public async Task PriorityChangesNextJobWithoutPreemptingTheRunningDownload()
+    {
+        await using var queue = CreateQueue(FakeVideoDownloader.Pending(), Settings());
+        var first = queue.TryEnqueue(Spec("A")).Id!.Value;
+        queue.TryEnqueue(Spec("B"));
+        var third = queue.TryEnqueue(Spec("C")).Id!.Value;
+        await TestDownloads.WaitUntilAsync(() => queue.Jobs[0].IsActive);
+        queue.RunNext(third).ShouldBeTrue();
+        queue.Jobs.Single(x => x.IsActive).Id.ShouldBe(first);
+        queue.Cancel(first);
+        await TestDownloads.WaitUntilAsync(() => queue.Jobs[2].IsActive);
+        queue.Jobs.Single(x => x.IsActive).Id.ShouldBe(third);
+    }
+
+    [Fact]
+    public async Task PauseWhileWaitingToRetryPreventsAutomaticRestart()
+    {
+        var downloader = FakeVideoDownloader.Failing(AppError.NetworkTimeout);
+        await using var queue = new DownloadQueue(downloader, Settings(), new RetryPolicy([TimeSpan.FromMilliseconds(150)]),
+            new FakeDownloadJournal(), NullLogger<DownloadQueue>.Instance);
+        var id = queue.TryEnqueue(Spec()).Id!.Value;
+        await TestDownloads.WaitUntilAsync(() => queue.Jobs[0].State == DownloadJobState.WaitingForRetry);
+        queue.Pause(id).ShouldBeTrue();
+        await Task.Delay(250);
+        queue.Jobs.Single().State.ShouldBe(DownloadJobState.Paused);
+        downloader.Requests.Count.ShouldBe(1);
+        queue.Cancel(id).ShouldBeTrue();
+        queue.Jobs.Single().State.ShouldBe(DownloadJobState.Canceled);
+    }
+
+    [Fact]
+    public async Task PauseReleasesSlotAndResumeDoesNotDuplicateTheJob()
+    {
+        var downloader = FakeVideoDownloader.Pending();
+        await using var queue = CreateQueue(downloader, Settings());
+        var first = queue.TryEnqueue(Spec("A")).Id!.Value;
+        var second = queue.TryEnqueue(Spec("B")).Id!.Value;
+        await TestDownloads.WaitUntilAsync(() => queue.Jobs[0].IsActive);
+        queue.Pause(first).ShouldBeTrue();
+        await TestDownloads.WaitUntilAsync(() => queue.Jobs[1].IsActive);
+        queue.Jobs[0].State.ShouldBe(DownloadJobState.Paused);
+        queue.TryEnqueue(Spec("A")).Duplicate.ShouldBeTrue();
+        queue.ResumeJob(first).ShouldBeTrue();
+        queue.ResumeJob(first).ShouldBeFalse();
+        queue.Cancel(second).ShouldBeTrue();
+        await TestDownloads.WaitUntilAsync(() => queue.Jobs[0].IsActive);
+        queue.Jobs[0].Id.ShouldBe(first);
+        queue.Jobs.Count.ShouldBe(2);
+    }
+
+    [Fact]
+    public async Task RestartRestoresRunningAndPendingAsPausedWithoutCookiesOrAutomaticDownloads()
+    {
+        using var folder = new QueueTestFolder();
+        var paths = new TestAppPaths(folder.DirectoryPath);
+        var store = new QueueStore(paths, NullLogger<QueueStore>.Instance);
+        DownloadQueue Open(IVideoDownloader downloader) => new(downloader, Settings(), RetryPolicy.Default,
+            new FakeDownloadJournal(), NullLogger<DownloadQueue>.Instance, store);
+
+        Guid first;
+        Guid second;
+        await using (var queue = Open(FakeVideoDownloader.Pending()))
+        {
+            first = queue.TryEnqueue(Spec("A") with { CookiesFilePath = "secret.txt" }).Id!.Value;
+            second = queue.TryEnqueue(Spec("B")).Id!.Value;
+            await TestDownloads.WaitUntilAsync(() => queue.Jobs[0].IsActive);
+            queue.Jobs[1].State.ShouldBe(DownloadJobState.Pending);
+        }
+
+        var directory = Path.Combine(paths.DataDirectory, "queue");
+        foreach (var file in Directory.EnumerateFiles(directory))
+        {
+            (await File.ReadAllTextAsync(file)).ShouldNotContain("secret");
+        }
+
+        await File.WriteAllTextAsync(Path.Combine(directory, "bad.json"), "{");
+        var downloader = FakeVideoDownloader.Succeeding();
+        await using (var queue = Open(downloader))
+        {
+            queue.Jobs.Select(x => x.Id).ShouldBe([first, second]);
+            queue.Jobs.ShouldAllBe(x => x.State == DownloadJobState.Paused);
+            downloader.Requests.ShouldBeEmpty();
+            queue.Cancel(second).ShouldBeTrue();
+            queue.ResumeJob(first).ShouldBeTrue();
+            await TestDownloads.WaitUntilAsync(() => queue.Jobs[0].IsFinished);
+            downloader.Requests.Single().CookiesFilePath.ShouldBeNull();
+            downloader.Requests.Single().Quality.Selector.ShouldBe(Spec("A").Quality.Selector);
+            queue.Jobs[0].State.ShouldBe(DownloadJobState.Completed);
+        }
+
+        await using var reopened = Open(downloader);
+        reopened.Jobs.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task FullQueueRejectsWithoutCreatingPhantomJobs()
+    {
+        await using var queue = CreateQueue(FakeVideoDownloader.Pending(), Settings());
+        var results = Enumerable.Range(0, 520)
+            .Select(i => queue.TryEnqueue(Spec($"item{i}"))).ToList();
+        results.ShouldContain(r => !r.Id.HasValue && !r.Duplicate && r.Error != null);
+        queue.Jobs.Count.ShouldBe(results.Count(r => r.Id.HasValue));
+        queue.Jobs.ShouldNotContain(x => x.State == DownloadJobState.Failed);
+    }
+
+    [Fact]
+    public async Task DuplicateTargetIsRejectedUntilCanceled()
+    {
+        await using var queue = CreateQueue(FakeVideoDownloader.Pending(), Settings());
+        var first = queue.TryEnqueue(Spec());
+        var duplicate = queue.TryEnqueue(Spec() with { OutputDirectory = @"d:\videos\标题\" });
+        duplicate.Duplicate.ShouldBeTrue();
+        duplicate.Id.ShouldBeNull();
+        queue.Jobs.Count.ShouldBe(1);
+        queue.Cancel(first.Id!.Value).ShouldBeTrue();
+        await TestDownloads.WaitUntilAsync(() => queue.Jobs.Single().IsFinished);
+        queue.TryEnqueue(Spec()).Id.ShouldNotBeNull();
+    }
+
+    [Fact]
     public async Task Starts_All_Jobs_In_Fifo_Order()
     {
         var started = new List<string>();
@@ -58,9 +187,9 @@ public sealed class DownloadQueueTests
 
         await using var queue = CreateQueue(downloader, Settings());
 
-        queue.Enqueue(Spec("A"));
-        queue.Enqueue(Spec("B"));
-        queue.Enqueue(Spec("C"));
+        queue.TryEnqueue(Spec("A"));
+        queue.TryEnqueue(Spec("B"));
+        queue.TryEnqueue(Spec("C"));
 
         await TestDownloads.WaitUntilAsync(() => queue.Jobs.All(job => job.State == DownloadJobState.Completed));
 
@@ -88,7 +217,7 @@ public sealed class DownloadQueueTests
 
         for (var i = 0; i < 6; i++)
         {
-            queue.Enqueue(Spec($"J{i}"));
+            queue.TryEnqueue(Spec($"J{i}"));
         }
 
         await TestDownloads.WaitUntilAsync(
@@ -114,7 +243,7 @@ public sealed class DownloadQueueTests
 
         await using var queue = CreateQueue(downloader, Settings());
 
-        var id = queue.Enqueue(Spec());
+        var id = queue.TryEnqueue(Spec()).Id!.Value;
 
         await TestDownloads.WaitUntilAsync(() => queue.Jobs[0].State == DownloadJobState.Completed);
 
@@ -130,7 +259,7 @@ public sealed class DownloadQueueTests
 
         await using var queue = CreateQueue(downloader, Settings());
 
-        queue.Enqueue(Spec());
+        queue.TryEnqueue(Spec());
 
         await TestDownloads.WaitUntilAsync(() => queue.Jobs[0].State == DownloadJobState.Failed);
 
@@ -146,7 +275,7 @@ public sealed class DownloadQueueTests
 
         await using var queue = CreateQueue(downloader, Settings());
 
-        queue.Enqueue(Spec());
+        queue.TryEnqueue(Spec());
 
         await TestDownloads.WaitUntilAsync(() => queue.Jobs[0].State == DownloadJobState.Failed);
 
@@ -169,8 +298,8 @@ public sealed class DownloadQueueTests
 
         await using var queue = CreateQueue(downloader, Settings(concurrency: 1));
 
-        var running = queue.Enqueue(Spec("运行中"));
-        var pending = queue.Enqueue(Spec("排队中"));
+        var running = queue.TryEnqueue(Spec("运行中")).Id!.Value;
+        var pending = queue.TryEnqueue(Spec("排队中")).Id!.Value;
 
         await TestDownloads.WaitUntilAsync(() => started == 1);
 
@@ -192,7 +321,7 @@ public sealed class DownloadQueueTests
 
         await using var queue = CreateQueue(downloader, Settings());
 
-        var id = queue.Enqueue(Spec());
+        var id = queue.TryEnqueue(Spec()).Id!.Value;
 
         await TestDownloads.WaitUntilAsync(() => queue.Jobs[0].State == DownloadJobState.Running);
 
@@ -210,9 +339,9 @@ public sealed class DownloadQueueTests
 
         await using var queue = CreateQueue(downloader, Settings(concurrency: 2));
 
-        queue.Enqueue(Spec("A"));
-        queue.Enqueue(Spec("B"));
-        queue.Enqueue(Spec("C"));
+        queue.TryEnqueue(Spec("A"));
+        queue.TryEnqueue(Spec("B"));
+        queue.TryEnqueue(Spec("C"));
 
         await TestDownloads.WaitUntilAsync(() => queue.Jobs.Count == 3);
 
@@ -234,8 +363,8 @@ public sealed class DownloadQueueTests
 
         await using var queue = CreateQueue(downloader, Settings(concurrency: 2));
 
-        var first = queue.Enqueue(Spec("A"));
-        var second = queue.Enqueue(Spec("B"));
+        var first = queue.TryEnqueue(Spec("A")).Id!.Value;
+        var second = queue.TryEnqueue(Spec("B")).Id!.Value;
 
         await TestDownloads.WaitUntilAsync(() => queue.Jobs.Count == 2);
 
@@ -261,7 +390,7 @@ public sealed class DownloadQueueTests
 
         await using var queue = CreateQueue(downloader, Settings());
 
-        var id = queue.Enqueue(Spec());
+        var id = queue.TryEnqueue(Spec()).Id!.Value;
 
         await TestDownloads.WaitUntilAsync(() => queue.Jobs[0].State == DownloadJobState.Failed);
 
@@ -281,7 +410,7 @@ public sealed class DownloadQueueTests
 
         await using var queue = CreateQueue(downloader, Settings());
 
-        var id = queue.Enqueue(Spec());
+        var id = queue.TryEnqueue(Spec()).Id!.Value;
 
         queue.Retry(Guid.NewGuid()).ShouldBeFalse();
         queue.Retry(id).ShouldBeFalse();   // 正在运行
@@ -307,7 +436,7 @@ public sealed class DownloadQueueTests
         await using var queue = CreateQueue(downloader, Settings());
         queue.JobChanged += (_, snapshot) => { lock (states) { states.Add(snapshot.State); } };
 
-        var id = queue.Enqueue(Spec());
+        var id = queue.TryEnqueue(Spec()).Id!.Value;
 
         await TestDownloads.WaitUntilAsync(() => queue.Jobs[0].State == DownloadJobState.Completed);
 
@@ -342,7 +471,7 @@ public sealed class DownloadQueueTests
 
         await using var queue = CreateQueue(downloader, Settings());
 
-        queue.Enqueue(Spec());
+        queue.TryEnqueue(Spec());
 
         await reported.Task;
         await TestDownloads.WaitUntilAsync(() => queue.Jobs[0].State == DownloadJobState.Completed);
@@ -364,8 +493,8 @@ public sealed class DownloadQueueTests
         var settings = Settings(concurrency: 1);
         await using var queue = CreateQueue(downloader, settings);
 
-        queue.Enqueue(Spec("A"));
-        queue.Enqueue(Spec("B"));
+        queue.TryEnqueue(Spec("A"));
+        queue.TryEnqueue(Spec("B"));
 
         await TestDownloads.WaitUntilAsync(() => Volatile.Read(ref started) == 1);
         Volatile.Read(ref started).ShouldBe(1);

@@ -131,6 +131,19 @@ public sealed class YtDlpVideoDownloaderTests : IDisposable
     }
 
     [Fact]
+    public async Task PausingPreservesFragmentsEvenWhenCancelWouldDeleteThem()
+    {
+        var partial = Path.Combine(_outputDirectory, "示例标题 [BV1xx411c7mD].f137.mp4.part");
+        await File.WriteAllTextAsync(partial, "half");
+        var settings = new InMemorySettingsService(new AppSettings { KeepPartialFiles = false });
+        var runner = new FakeProcessRunner((_, _, _) =>
+            throw new ProcessException(ProcessFailureKind.Canceled, "已取消", "yt-dlp.exe"));
+        await Should.ThrowAsync<OperationCanceledException>(() =>
+            CreateDownloader(runner, settings).DownloadInterruptibleAsync(CreateSpec(), null, () => true, CancellationToken.None));
+        File.Exists(partial).ShouldBeTrue();
+    }
+
+    [Fact]
     public async Task DownloadAsync_Timeout_ReportsNetworkTimeoutWithoutThrowing()
     {
         var runner = new FakeProcessRunner((_, _, _) =>

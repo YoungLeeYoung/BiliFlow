@@ -8,14 +8,14 @@ namespace BiliFlow.Tests.App;
 
 public sealed class MainWindowViewModelTests
 {
-    private static readonly string[] ExpectedNavTitles = ["视频探测", "下载队列", "下载历史", "设置", "依赖"];
+    private static readonly string[] ExpectedNavTitles = ["新建下载", "下载管理", "设置"];
 
     [Fact]
-    public void Constructor_RegistersFivePagesAndSelectsProbePage()
+    public void Constructor_RegistersThreePagesAndSelectsProbePage()
     {
         var viewModel = CreateViewModel();
 
-        viewModel.NavItems.Count.ShouldBe(5);
+        viewModel.NavItems.Count.ShouldBe(3);
         viewModel.NavItems.Select(item => item.Title).ShouldBe(ExpectedNavTitles);
         viewModel.CurrentPage.ShouldBeOfType<ProbeViewModel>();
     }
@@ -66,6 +66,41 @@ public sealed class MainWindowViewModelTests
         viewModel.HasStatus.ShouldBeTrue();
     }
 
+    [Fact]
+    public async Task MissingCookiesCannotBeEnabled()
+    {
+        var settings = new InMemorySettingsService();
+        var vm = new SettingsViewModel(settings) { CookiesEnabled = true };
+        await vm.SaveCommand.ExecuteAsync(null);
+        settings.Current.CookiesEnabled.ShouldBeFalse();
+        vm.StatusMessage.ShouldNotBeNull().ShouldContain("Cookies");
+    }
+
+    [Fact]
+    public async Task PreferencesRoundTripWithoutImportingExecutableOrCookiesPaths()
+    {
+        var source = new SettingsViewModel(new InMemorySettingsService())
+        {
+            DownloadDirectory = @"D:\Videos",
+            CookiesEnabled = true,
+            CookiesFilePath = "secret.txt",
+            YtDlpPath = "secret.exe",
+            Theme = 2,
+            Preset = 3,
+        };
+        using var stream = new MemoryStream();
+        await source.ExportAsync(stream);
+        System.Text.Encoding.UTF8.GetString(stream.ToArray()).ShouldNotContain("secret");
+        stream.Position = 0;
+        var target = new SettingsViewModel(new InMemorySettingsService());
+        await target.ImportAsync(stream);
+        target.DownloadDirectory.ShouldBe(source.DownloadDirectory);
+        target.Preset.ShouldBe(3);
+        target.Theme.ShouldBe(2);
+        target.CookiesEnabled.ShouldBeFalse();
+        target.YtDlpPath.ShouldBeNull();
+    }
+
     private static MainWindowViewModel CreateViewModel()
         => new(
             new ProbeViewModel(
@@ -78,6 +113,5 @@ public sealed class MainWindowViewModelTests
                 NullLogger<ProbeViewModel>.Instance),
             new QueueViewModel(new FakeDownloadQueue(), NullLogger<QueueViewModel>.Instance),
             new HistoryViewModel(new FakeHistoryRepository(), new FakeDownloadQueue(), new FakeShellLauncher(), NullLogger<HistoryViewModel>.Instance),
-            new SettingsViewModel(new InMemorySettingsService()),
-            new ToolchainViewModel());
+            new SettingsViewModel(new InMemorySettingsService()));
 }

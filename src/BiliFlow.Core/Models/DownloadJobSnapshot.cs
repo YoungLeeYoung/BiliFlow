@@ -38,6 +38,8 @@ public sealed record DownloadJobSnapshot(
     /// <summary>状态文案。</summary>
     public string StateText => State switch
     {
+        DownloadJobState.Pausing => "正在暂停…",
+        DownloadJobState.Paused => "已暂停",
         DownloadJobState.Pending => "等待中",
         DownloadJobState.Running => "下载中",
         DownloadJobState.WaitingForRetry => $"等待重试（第 {Attempt} 次失败）",
@@ -53,6 +55,7 @@ public sealed record DownloadJobSnapshot(
     /// <summary>结果或失败的展示文案。</summary>
     public string? MessageText => State switch
     {
+        DownloadJobState.Paused => "继续时会尝试续传，部分视频可能从头开始。",
         DownloadJobState.Completed => FilePath,
         DownloadJobState.Failed => Failure?.UserMessage,
         DownloadJobState.Canceled => "已取消，半成品文件按设置保留",

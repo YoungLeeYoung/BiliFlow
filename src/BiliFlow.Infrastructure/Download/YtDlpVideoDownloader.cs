@@ -43,11 +43,20 @@ public sealed class YtDlpVideoDownloader : IVideoDownloader
     }
 
     /// <inheritdoc />
-    public async Task<DownloadResult> DownloadAsync(
+    public Task<DownloadResult> DownloadAsync(
         DownloadSpec spec,
         IProgress<DownloadProgress>? progress,
         CancellationToken cancellationToken = default)
+        => DownloadInterruptibleAsync(spec, progress, static () => false, cancellationToken);
+
+    /// <inheritdoc />
+    public async Task<DownloadResult> DownloadInterruptibleAsync(
+        DownloadSpec spec,
+        IProgress<DownloadProgress>? progress,
+        Func<bool> isPausing,
+        CancellationToken cancellationToken)
     {
+        ArgumentNullException.ThrowIfNull(isPausing);
         ArgumentNullException.ThrowIfNull(spec);
 
         var toolchain = _toolchain.LastKnown ?? await _toolchain.DetectAsync(cancellationToken).ConfigureAwait(false);
@@ -97,7 +106,7 @@ public sealed class YtDlpVideoDownloader : IVideoDownloader
                 ? Path.GetDirectoryName(ffmpeg)
                 : null;
 
-            var arguments = YtDlpDownloadArguments.Build(spec, ffmpegDirectory, resultFilePath);
+            var arguments = YtDlpDownloadArguments.Build(spec, ffmpegDirectory, resultFilePath, _settings.Current.RateLimitMiB);
             var handler = new DownloadOutputHandler(spec, progress, _logger);
 
             var request = new ProcessRequest
@@ -124,7 +133,11 @@ public sealed class YtDlpVideoDownloader : IVideoDownloader
             catch (ProcessException ex) when (ex.Kind == ProcessFailureKind.Canceled)
             {
                 handler.ReportCanceled();
-                CleanupPartialFiles(spec);
+                if (!isPausing())
+                {
+                    CleanupPartialFiles(spec);
+                }
+
                 throw new OperationCanceledException("用户取消了下载。", ex, cancellationToken);
             }
             catch (ProcessException ex) when (ex.Kind == ProcessFailureKind.Timeout)
@@ -277,7 +290,7 @@ public sealed class YtDlpVideoDownloader : IVideoDownloader
     /// <summary>取消或超时后按用户设置处理半成品：默认保留 <c>.part</c> 以便续传。</summary>
     private void CleanupPartialFiles(DownloadSpec spec)
     {
-        if (_settings.Current.KeepPartialFiles)
+        if (_settings.Current.KeepPartialFiles || spec.IsMultiPart)
         {
             _logger.LogInformation("按设置保留半成品文件，下次可续传：{Directory}", spec.OutputDirectory);
             return;

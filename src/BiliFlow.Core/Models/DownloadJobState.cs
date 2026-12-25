@@ -20,4 +20,7 @@ public enum DownloadJobState
 
     /// <summary>已取消（用户主动）。</summary>
     Canceled,
+
+    Pausing,
+    Paused,
 }

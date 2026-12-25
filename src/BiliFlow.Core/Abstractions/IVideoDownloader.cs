@@ -20,4 +20,12 @@ public interface IVideoDownloader
         DownloadSpec spec,
         IProgress<DownloadProgress>? progress,
         CancellationToken cancellationToken = default);
+
+    /// <summary>暂停也会中止进程，但必须保留分片。下载器只在取消清理前查询原因。</summary>
+    Task<DownloadResult> DownloadInterruptibleAsync(
+        DownloadSpec spec,
+        IProgress<DownloadProgress>? progress,
+        Func<bool> isPausing,
+        CancellationToken cancellationToken)
+        => DownloadAsync(spec, progress, cancellationToken);
 }

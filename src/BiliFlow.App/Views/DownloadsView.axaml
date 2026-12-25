@@ -1,0 +1,18 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:BiliFlow.App.ViewModels"
+             xmlns:views="using:BiliFlow.App.Views"
+             x:Class="BiliFlow.App.Views.DownloadsView"
+             x:DataType="vm:DownloadsViewModel">
+    <Grid RowDefinitions="Auto,*" RowSpacing="12">
+        <TextBlock Text="下载管理" FontSize="26" FontWeight="SemiBold" />
+        <TabControl Grid.Row="1">
+            <TabItem Header="当前任务">
+                <views:QueueView DataContext="{Binding Queue}" />
+            </TabItem>
+            <TabItem Header="历史记录">
+                <views:HistoryView DataContext="{Binding History}" Loaded="RefreshHistory" />
+            </TabItem>
+        </TabControl>
+    </Grid>
+</UserControl>

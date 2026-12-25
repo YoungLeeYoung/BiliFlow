@@ -11,23 +11,28 @@
         Title="BiliFlow"
         Width="1100" Height="720" MinWidth="900" MinHeight="600">
 
-    <Grid ColumnDefinitions="220,*">
+    <Grid ColumnDefinitions="178,*">
 
-        <Border Grid.Column="0" Padding="12,18"
+        <Border Grid.Column="0" Padding="12,24" Background="#0E00AEEC"
                 BorderThickness="0,0,1,0"
                 BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}">
             <DockPanel>
                 <StackPanel DockPanel.Dock="Top" Margin="8,0,8,20" Spacing="2">
-                    <TextBlock Text="BiliFlow" FontSize="20" FontWeight="SemiBold" />
+                    <TextBlock Text="BiliFlow" Foreground="#009ED9" FontSize="24" FontWeight="SemiBold" />
                     <TextBlock Text="B 站视频下载管理器" FontSize="11" Opacity="0.6" />
                 </StackPanel>
 
+                <StackPanel DockPanel.Dock="Bottom" Margin="8,12" Spacing="5">
+                    <Button Content="收起到托盘" Click="MinimizeToTray" Margin="0,0,0,12" />
+                    <TextBlock Text="下载组件" Opacity="0.65" FontSize="12" />
+                    <TextBlock Text="{Binding Settings.Health}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                </StackPanel>
                 <ListBox ItemsSource="{Binding NavItems}"
                          SelectedItem="{Binding SelectedNav}"
                          Background="Transparent">
                     <ListBox.ItemTemplate>
                         <DataTemplate x:DataType="vm:NavItemViewModel">
-                            <TextBlock Text="{Binding Title}" FontSize="14" Padding="4,6" />
+                            <TextBlock Text="{Binding Title}" FontSize="14" Padding="6,10" />
                         </DataTemplate>
                     </ListBox.ItemTemplate>
                 </ListBox>

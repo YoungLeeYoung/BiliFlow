@@ -171,8 +171,8 @@ public sealed partial class ToolchainService : IToolchainService
     }
 
     private static string DescribeMissing(ExternalToolKind kind) => kind == ExternalToolKind.YtDlp
-        ? "未找到 yt-dlp。请把 yt-dlp.exe 放到程序目录下的 tools 文件夹，或在“依赖”页手动指定路径。"
-        : "未找到 FFmpeg。请把 ffmpeg.exe 放到程序目录下的 tools 文件夹，或在“依赖”页手动指定路径。";
+        ? "未找到 yt-dlp。请把 yt-dlp.exe 放到%LOCALAPPDATA%\\BiliFlow\\tools，或在“设置”页手动指定路径。"
+        : "未找到 FFmpeg。请把 ffmpeg.exe 放到%LOCALAPPDATA%\\BiliFlow\\tools，或在“设置”页手动指定路径。";
 
     [GeneratedRegex(@"ffmpeg version (\S+)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex FfmpegVersionRegex();

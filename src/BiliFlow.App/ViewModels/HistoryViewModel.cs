@@ -260,8 +260,8 @@ public partial class HistoryViewModel : PageViewModel
             UploaderName = item.Entry.UploaderName,
         };
 
-        _queue.Enqueue(spec);
-        SetStatus($"已重新加入队列：{spec.DisplayName}");
+        var result = _queue.TryEnqueue(spec);
+        SetStatus(result.Error ?? $"已重新加入队列：{spec.DisplayName}");
     }
 
     partial void OnSelectedFilterChanged(OutcomeFilter value)
