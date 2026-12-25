@@ -42,6 +42,19 @@ BiliFlow 是一个开源的 Windows 桌面 B 站视频下载管理器：粘贴 B
 
 程序查找工具的顺序：设置里手动指定的路径 → `%LOCALAPPDATA%\BiliFlow\tools` → `PATH` → winget / scoop / Chocolatey 的 shim 目录。
 
+## GitHub 自动发布
+
+在 GitHub Actions 的 Release 页面选择 Run workflow 可预演打包。手动运行只生成保留 14 天的工作流产物，不创建 Release。Windows 本地可用 PowerShell 7.4+ 执行 `./build/package.ps1 -Tag v0.1.0-beta.1`，输出在 `artifacts/release/`。
+
+正式发布前确认 main 已推送、CI 通过。在目标提交创建并推送一个新标签，例如：
+
+```powershell
+git tag -a v0.1.0-beta.2 -m "BiliFlow v0.1.0-beta.2"
+git push origin refs/tags/v0.1.0-beta.2
+```
+
+新建标签会触发构建、测试和格式检查，然后发布 Windows x64 自包含 ZIP 和 SHA-256 校验文件。标签形如 `v1.2.3` 表示正式版，后缀 `-alpha.1`、`-beta.1`、`-rc.1` 表示预发布。版本号各段不带前导零。使用仓库内置的 GITHUB_TOKEN，无需另设个人令牌。失败时查看 Actions → Release，修复代码后使用新版本号，避免移动已发布的标签。
+
 ## 构建与运行
 
 ```powershell
