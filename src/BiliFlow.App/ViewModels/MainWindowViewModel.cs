@@ -1,4 +1,5 @@
 ﻿using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
 
 namespace BiliFlow.App.ViewModels;
 
@@ -39,5 +40,18 @@ public partial class MainWindowViewModel : ViewModelBase
     [ObservableProperty]
     public partial ViewModelBase? CurrentPage { get; set; }
 
-    partial void OnSelectedNavChanged(NavItemViewModel? value) => CurrentPage = value?.Page;
+    [ObservableProperty]
+    public partial bool ShowWelcome { get; set; }
+
+    [RelayCommand]
+    private void ConfigureTools() => SelectedNav = NavItems.Single(item => item.Page == Settings);
+
+    [RelayCommand]
+    private void DismissWelcome() => ShowWelcome = false;
+
+    partial void OnSelectedNavChanged(NavItemViewModel? value)
+    {
+        CurrentPage = value?.Page;
+        ShowWelcome = false;
+    }
 }

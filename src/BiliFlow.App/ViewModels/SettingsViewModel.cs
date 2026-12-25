@@ -162,6 +162,12 @@ public partial class SettingsViewModel : ViewModelBase
         }
     }
 
+    private void DisplayStatus(ToolchainStatus result)
+    {
+        Health = result.CanProbe && result.CanMerge ? "组件正常" : "请在设置中修复";
+        ToolDetails = result.YtDlp.StatusText + Environment.NewLine + result.Ffmpeg.StatusText;
+    }
+
     [RelayCommand]
     private async Task DetectAsync()
     {
@@ -175,8 +181,7 @@ public partial class SettingsViewModel : ViewModelBase
         try
         {
             var result = await _tools.DetectAsync().ConfigureAwait(true);
-            Health = result.CanProbe && result.CanMerge ? "组件正常" : "请在设置中修复";
-            ToolDetails = result.YtDlp.StatusText + Environment.NewLine + result.Ffmpeg.StatusText;
+            DisplayStatus(result);
         }
         catch (Exception ex)
         {
@@ -192,7 +197,7 @@ public partial class SettingsViewModel : ViewModelBase
     [RelayCommand]
     private async Task RepairAsync(CancellationToken token)
     {
-        if (_repair is null)
+        if (_repair is null || _tools is null)
         {
             return;
         }
@@ -200,11 +205,24 @@ public partial class SettingsViewModel : ViewModelBase
         Checking = true;
         try
         {
-            Notify(await _repair.RestoreAsync(token).ConfigureAwait(true));
+            Health = "正在检测…";
+            var status = await _tools.DetectAsync(token).ConfigureAwait(true);
+            if (status.YtDlp.ExecutablePath is not null && status.Ffmpeg.ExecutablePath is not null
+                && File.Exists(Path.Combine(Path.GetDirectoryName(status.Ffmpeg.ExecutablePath)!, "ffprobe.exe")))
+            {
+                DisplayStatus(status);
+                return;
+            }
+
+            Health = "正在准备下载组件…";
+            ToolDetails = "正在从本地或 GitHub 获取缺失组件并校验，请稍候。";
+            Notify(await _repair.RestoreAsync(status, token).ConfigureAwait(true));
             await DetectAsync().ConfigureAwait(true);
         }
         catch (Exception ex)
         {
+            Health = "组件准备失败，请在设置中重试";
+            ToolDetails = ex.Message;
             Notify("修复失败：" + ex.Message);
         }
         finally

@@ -69,7 +69,7 @@ public static class DependencyInjection
         services.AddSingleton(RetryPolicy.Default);
         services.AddSingleton<IDownloadQueue, DownloadQueue>();
 
-        // HTTP 只用于封面图片：单例复用连接，带 UA 与 Referer（B 站图床有防盗链）。
+        // 此客户端只用于封面图片：单例复用连接，带 UA 与 Referer（B 站图床有防盗链）。
         services.AddSingleton(_ =>
         {
             var client = new HttpClient { Timeout = TimeSpan.FromSeconds(20) };

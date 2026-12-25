@@ -18,6 +18,9 @@ public partial class App : Application
     /// <summary>由 <see cref="Program"/> 在启动时注入的组合根容器。</summary>
     internal static IServiceProvider Services { get; set; } = null!;
 
+    internal static EventWaitHandle? Activation { get; set; }
+    internal static bool ShowWelcome { get; set; }
+
     /// <inheritdoc />
     public override void Initialize() => AvaloniaXamlLoader.Load(this);
 
@@ -37,8 +40,16 @@ public partial class App : Application
             var settings = Services.GetRequiredService<IAppSettingsService>();
             ApplyTheme(settings.Current);
             settings.Changed += (_, value) => Dispatcher.UIThread.Post(() => ApplyTheme(value));
-            viewModel.Settings.DetectCommand.Execute(null);
-            desktop.MainWindow = new MainWindow { DataContext = viewModel };
+            viewModel.Settings.RepairCommand.Execute(null);
+            viewModel.ShowWelcome = ShowWelcome && viewModel.Queue.PausedCount == 0;
+            var window = new MainWindow { DataContext = viewModel };
+            desktop.MainWindow = window;
+            if (Activation is { } signal)
+            {
+                var listener = ThreadPool.RegisterWaitForSingleObject(signal,
+                    (_, _) => Dispatcher.UIThread.Post(window.RestoreWindow), null, Timeout.Infinite, false);
+                window.Closed += (_, _) => listener.Unregister(null);
+            }
         }
 
         base.OnFrameworkInitializationCompleted();

@@ -8,9 +8,9 @@ Only download content you have permission to save. BiliFlow does not bypass DRM.
 
 ## Quick start
 
-1. Download the Windows x64 ZIP from [Releases](https://github.com/YoungLeeYoung/BiliFlow/releases). Extract the entire archive and run **BiliFlow.App.exe**. The package includes the .NET runtime. Windows 10 version 1809 or later or Windows 11 is required.
-2. Install [yt-dlp.exe](https://github.com/yt-dlp/yt-dlp/releases) and [FFmpeg](https://ffmpeg.org/download.html) separately. Keep ffprobe.exe alongside ffmpeg.exe.
-3. Open **设置** (Settings) and check the tool paths. Specify the executables there, place them in the tools directory below, or add them to PATH. Local repair requires matching copies of the tools.
+1. Run the Windows x64 `-setup.exe` installer for your account or download the ZIP from [Releases](https://github.com/YoungLeeYoung/BiliFlow/releases). For the ZIP, extract the entire archive and run **BiliFlow.App.exe**. The package includes the .NET runtime. Windows 10 version 1809 or later or Windows 11 is required.
+2. Stay online at first launch. BiliFlow automatically fetches missing [yt-dlp](https://github.com/yt-dlp/yt-dlp/releases/tag/2026.10.26) and [FFmpeg with ffprobe](https://github.com/GyanD/codexffmpeg/releases/tag/9.0.2) from GitHub and verifies SHA-256 before installation. Wait for **组件正常** (Ready).
+3. If interrupted, open **设置** (Settings) and click **修复缺失组件** (Repair missing tools). Existing files are preserved. If using a custom FFmpeg path, keep ffprobe.exe alongside ffmpeg.exe.
 4. Open **新建下载** (New download), paste a video link, BV ID, av ID or b23.tv short link, and click **解析** (Analyze). Choose a format and destination, then click **开始下载** (Start download).
 
 The interface is in Chinese. Cookies are optional and disabled by default. Use only your own Netscape-format cookies file. Exported preferences omit cookie and executable paths.
@@ -67,7 +67,7 @@ Live integration tests use the network. They look for BILIFLOW_YTDLP or local to
 
 Use **Actions → Release → Run workflow** to preview a build without publishing. For local packaging in PowerShell 7.4+, run `./build/package.ps1 -Tag v0.1.0-beta.3`. Output goes to `artifacts/release/`.
 
-After CI passes, push a new tag on the intended commit. The release workflow publishes a Windows x64 ZIP and SHA-256 checksum. Use a stable tag such as `v1.0.0` or a prerelease suffix such as `-alpha.1`, `-beta.1` or `-rc.1`.
+After CI passes, push a new tag on the intended commit. The release workflow publishes a Windows x64 ZIP and installer, each with a SHA-256 checksum. Use a stable tag such as `v1.0.0` or a prerelease suffix such as `-alpha.1`, `-beta.1` or `-rc.1`.
 
 ## Architecture and contributions
 

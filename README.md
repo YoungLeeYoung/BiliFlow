@@ -22,6 +22,9 @@ BiliFlow 是一个开源的 Windows 桌面 B 站视频下载管理器：粘贴 B
 | M6 | 三页导航、多行链接预览、分 P 多选、画质预设 | ✅ 已实现 |
 | M7 | 队列恢复、暂停继续、优先执行、单任务限速、托盘与应用内通知 | 已实现，待桌面验收 |
 | M8 | MP3 / M4A、字幕、封面、弹幕 XML、文件名模板、合集和系列 | 已实现 |
+| M9 | 首次使用引导、自动补齐下载组件、Windows 单实例唤回、安装包构建 | 已实现 |
+
+从 [Releases](https://github.com/YoungLeeYoung/BiliFlow/releases) 下载 Windows x64 版本。运行 `-setup.exe` 安装到当前账户，或完整解压 ZIP 后运行 `BiliFlow.App.exe`。首次启动请保持联网，程序会自动补齐下载组件，左下角显示“组件正常”即可使用。再次启动会唤回同一 Windows 会话中的窗口。
 
 ### 媒体下载
 
@@ -45,7 +48,7 @@ BiliFlow 是一个开源的 Windows 桌面 B 站视频下载管理器：粘贴 B
 
 批量准备会逐个解析分集。下载失败时，可重试的错误按 2 / 4 / 8 秒退避，等待期间不占并发槽位。历史按尝试逐条展示。
 
-“修复缺失组件”从应用旁或开发仓库的 tools 目录恢复 SHA-256 与内置版本匹配的 yt-dlp、FFmpeg 和 FFprobe，不覆盖已有文件。版本不同或没有本地副本时请手动指定路径。
+启动时自动检测组件，缺失时优先使用本地 tools 副本，否则从 GitHub 下载 [yt-dlp 2026.10.26](https://github.com/yt-dlp/yt-dlp/releases/tag/2026.10.26) 和 [FFmpeg 9.0.2 essentials（含 ffprobe）](https://github.com/GyanD/codexffmpeg/releases/tag/9.0.2)。校验 SHA-256 后放入用户目录，不覆盖已有文件。网络中断后可在设置中点击“修复缺失组件”。使用自定义 FFmpeg 时请将 ffprobe 放在同一目录。
 
 完整的架构、数据模型、接口与里程碑验收标准见 [docs/PROJECT_PLAN.md](docs/PROJECT_PLAN.md)。
 
@@ -69,7 +72,7 @@ git tag -a v0.1.0-beta.2 -m "BiliFlow v0.1.0-beta.2"
 git push origin refs/tags/v0.1.0-beta.2
 ```
 
-新建标签会触发构建、测试和格式检查，然后发布 Windows x64 自包含 ZIP 和 SHA-256 校验文件。标签形如 `v1.2.3` 表示正式版，后缀 `-alpha.1`、`-beta.1`、`-rc.1` 表示预发布。版本号各段不带前导零。使用仓库内置的 GITHUB_TOKEN，无需另设个人令牌。失败时查看 Actions → Release，修复代码后使用新版本号，避免移动已发布的标签。
+新建标签会触发构建、测试和格式检查，然后发布 Windows x64 自包含 ZIP、安装包和 SHA-256 校验文件。标签形如 `v1.2.3` 表示正式版，后缀 `-alpha.1`、`-beta.1`、`-rc.1` 表示预发布。版本号各段不带前导零。使用仓库内置的 GITHUB_TOKEN，无需另设个人令牌。失败时查看 Actions → Release，修复代码后使用新版本号，避免移动已发布的标签。
 
 ## 构建与运行
 

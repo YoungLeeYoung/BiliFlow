@@ -61,10 +61,14 @@ public partial class MainWindow : Window
         }
     }
 
-    private void RestoreWindow()
+    internal void RestoreWindow()
     {
         ShowInTaskbar = true;
-        WindowState = WindowState.Normal;
+        if (WindowState == WindowState.Minimized)
+        {
+            WindowState = WindowState.Normal;
+        }
+
         Activate();
         if (_tray is not null)
         {

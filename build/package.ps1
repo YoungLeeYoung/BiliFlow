@@ -3,7 +3,8 @@
 param(
     [Parameter(Mandatory)]
     [ValidatePattern('^v(0|[1-9][0-9]{0,3})\.(0|[1-9][0-9]{0,3})\.(0|[1-9][0-9]{0,3})(-(alpha|beta|rc)\.(0|[1-9][0-9]*))?\z', Options = 'None')]
-    [string]$Tag
+    [string]$Tag,
+    [switch]$Installer
 )
 
 $ErrorActionPreference = 'Stop'
@@ -26,11 +27,12 @@ try {
 
     $product = (Get-Item -LiteralPath "$app/BiliFlow.App.exe").VersionInfo.ProductVersion
     if ($product.Split('+')[0] -cne $version) { throw "Unexpected version: $product" }
+    $instructions = if ($Installer) { "运行 $name-setup.exe 为当前用户安装，或" } else { '' }
     $notes = @"
 ## BiliFlow $Tag · Windows x64
 
-下载 $name.zip，完整解压后运行 BiliFlow.App.exe。已包含 .NET 运行时。
-请另行安装 [yt-dlp](https://github.com/yt-dlp/yt-dlp/releases) 和 [FFmpeg](https://ffmpeg.org/download.html)，在设置中检查组件路径。
+${instructions}下载 $name.zip，完整解压后运行 BiliFlow.App.exe。已包含 .NET 运行时。
+首次启动会从 GitHub 自动获取缺失的 [yt-dlp](https://github.com/yt-dlp/yt-dlp/releases/tag/2026.10.26)、[FFmpeg 和 ffprobe](https://github.com/GyanD/codexffmpeg/releases/tag/9.0.2)，并校验 SHA-256。无需手动安装。请保持联网，等待左下角显示“组件正常”。如连接中断，请在设置中点击“修复缺失组件”。
 如有未完成的任务，重启后可在下载管理中继续。
 
 此版本未签名。请仅下载有权保存的内容。
@@ -58,6 +60,16 @@ try {
     } finally { $archive.Dispose() }
 
     [void][IO.Directory]::CreateDirectory($destination)
+    if ($Installer) {
+        $compiler = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6/ISCC.exe'
+        if (!(Test-Path -LiteralPath $compiler)) { $compiler = 'ISCC.exe' }
+        $setup = "$name-setup.exe"
+        & $compiler /Qp "/DProductVersion=$version" "/DPublishDir=$app" "/O$stage" "/F$name-setup" "$PSScriptRoot/BiliFlow.iss"
+        if ($LASTEXITCODE -ne 0) { throw "Installer build failed ($LASTEXITCODE)" }
+        $setupHash = (Get-FileHash -LiteralPath "$stage/$setup" -Algorithm SHA256).Hash.ToLowerInvariant()
+        Move-Item -LiteralPath "$stage/$setup" -Destination "$destination/$setup" -Force
+        Set-Content -LiteralPath "$destination/$setup.sha256" -Value "$setupHash  $setup" -Encoding ascii -NoNewline
+    }
     $hash = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant()
     Move-Item -LiteralPath $zip -Destination "$destination/$name.zip" -Force
     Set-Content -LiteralPath "$destination/$name.zip.sha256" -Value "$hash  $name.zip" -Encoding ascii -NoNewline

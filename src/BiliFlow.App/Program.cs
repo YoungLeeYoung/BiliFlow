@@ -24,9 +24,19 @@ internal static class Program
     [STAThread]
     public static int Main(string[] args)
     {
+        using var activation = OperatingSystem.IsWindows()
+            ? OpenInstance(@"Local\BiliFlow.Activate")
+            : null;
+        if (OperatingSystem.IsWindows() && activation is null)
+        {
+            return 0;
+        }
+
+        App.Activation = activation;
         var levelSwitch = new LoggingLevelSwitch(SerilogSetup.ToEventLevel(LogLevelMinimum.Information));
         var paths = new AppPaths();
         paths.EnsureDirectories();
+        App.ShowWelcome = !File.Exists(paths.SettingsFile);
 
         Log.Logger = SerilogSetup.CreateLogger(paths, levelSwitch);
 
@@ -81,6 +91,21 @@ internal static class Program
 #endif
             .WithInterFont()
             .LogToTrace();
+
+    // A signal sent during startup stays pending until the window subscribes.
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    internal static EventWaitHandle? OpenInstance(string name)
+    {
+        var signal = new EventWaitHandle(false, EventResetMode.AutoReset, name, out var created);
+        if (created)
+        {
+            return signal;
+        }
+
+        signal.Set();
+        signal.Dispose();
+        return null;
+    }
 
     private static IHost CreateHost(string[] args, AppPaths paths, LoggingLevelSwitch levelSwitch)
     {

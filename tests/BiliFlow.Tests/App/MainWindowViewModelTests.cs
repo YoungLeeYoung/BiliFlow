@@ -101,6 +101,20 @@ public sealed class MainWindowViewModelTests
         target.YtDlpPath.ShouldBeNull();
     }
 
+    [Fact]
+    public void WelcomeCanBeDismissedOrOpenSettings()
+    {
+        var vm = CreateViewModel();
+        vm.ShowWelcome = true;
+        vm.DismissWelcomeCommand.Execute(null);
+        vm.ShowWelcome.ShouldBeFalse();
+        vm.CurrentPage.ShouldBeOfType<ProbeViewModel>();
+        vm.ShowWelcome = true;
+        vm.ConfigureToolsCommand.Execute(null);
+        vm.ShowWelcome.ShouldBeFalse();
+        vm.CurrentPage.ShouldBeSameAs(vm.Settings);
+    }
+
     private static MainWindowViewModel CreateViewModel()
         => new(
             new ProbeViewModel(
