@@ -8,7 +8,7 @@ namespace BiliFlow.Infrastructure.Toolchain;
 /// <summary>只接收已知版本，避免从工作目录加载任意可执行文件。</summary>
 public sealed class ToolRepair(IAppPaths paths) : IToolRepair
 {
-    private static readonly (string Source, string Hash)[] Files =
+    internal static readonly (string Source, string Hash)[] Files =
     [
         ("yt-dlp.exe", "F5389D3698ECDE4EF06F4E6B1CE0294FE9AC1396228C8990B8D3416D6D177A7D"),
         ("ffmpeg/ffmpeg.exe", "3256173F3F8BFFD7DF12227C68ADF68025EDB1832273A9530688A7BB1ED8EDEC"),

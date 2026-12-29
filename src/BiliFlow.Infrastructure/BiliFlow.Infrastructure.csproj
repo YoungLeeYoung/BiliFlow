@@ -20,6 +20,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="BiliFlow.Tests" />
     <ProjectReference Include="..\BiliFlow.Core\BiliFlow.Core.csproj" />
   </ItemGroup>
 

@@ -24,6 +24,17 @@ internal static class Program
     [STAThread]
     public static int Main(string[] args)
     {
+        if (OperatingSystem.IsWindows() && args is ["--wait-for-update"])
+        {
+            for (var i = 0; i < 300 && EventWaitHandle.TryOpenExisting(@"Local\BiliFlow.Activate", out var previous); i++)
+            {
+                previous.Dispose();
+                Thread.Sleep(100);
+            }
+
+            args = [];
+        }
+
         using var activation = OperatingSystem.IsWindows()
             ? OpenInstance(@"Local\BiliFlow.Activate")
             : null;

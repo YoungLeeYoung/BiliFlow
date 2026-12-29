@@ -48,11 +48,11 @@ jobs:
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
           ./build/package.ps1 -Tag $env:RELEASE_TAG -Installer
-          $setup = "artifacts/release/BiliFlow-$env:RELEASE_TAG-win-x64-setup.exe"
+          $setup = "artifacts/release/BiliFlow-$env:RELEASE_TAG-win-x64-Setup.exe"
           $dir = Join-Path $env:RUNNER_TEMP 'BiliFlow'
           $silent = '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART'
           $install = Start-Process -FilePath $setup -ArgumentList "$silent /DIR=`"$dir`"" -WindowStyle Hidden -Wait -PassThru
-          if ($install.ExitCode -ne 0 -or !(Test-Path "$dir/BiliFlow.App.exe")) { throw 'Installation failed' }
+          if ($install.ExitCode -ne 0 -or !(Test-Path "$dir/BiliFlow.App.exe") -or !(Test-Path "$dir/installed.ini")) { throw 'Installation failed' }
           $remove = Start-Process -FilePath "$dir/unins000.exe" -ArgumentList $silent -WindowStyle Hidden -Wait -PassThru
           if ($remove.ExitCode -ne 0 -or (Test-Path "$dir/BiliFlow.App.exe")) { throw 'Uninstall failed' }
       - uses: actions/upload-artifact@v4
@@ -81,9 +81,9 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: |
           set -euo pipefail
-          asset="BiliFlow-$TAG-win-x64.zip"
+          asset="BiliFlow-$TAG-win-x64-Portable.zip"
           sha256sum --check "$asset.sha256"
-          setup="BiliFlow-$TAG-win-x64-setup.exe"
+          setup="BiliFlow-$TAG-win-x64-Setup.exe"
           sha256sum --check "$setup.sha256"
           flags=()
           if [[ "$TAG" == *-* ]]; then

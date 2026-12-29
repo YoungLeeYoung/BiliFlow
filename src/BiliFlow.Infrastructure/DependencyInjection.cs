@@ -36,6 +36,7 @@ public static class DependencyInjection
         // 进程调用是 yt-dlp / FFmpeg 的唯一通道，全局单例即可（无状态，只做进程生命周期管理）。
         services.AddSingleton<IProcessRunner, ProcessRunner>();
         services.AddSingleton<IExecutableSearchPaths, SystemExecutableSearchPaths>();
+        services.AddSingleton<IUpdateService, UpdateService>();
         services.AddSingleton<IToolRepair, ToolRepair>();
         services.AddSingleton<IToolchainService, ToolchainService>();
 

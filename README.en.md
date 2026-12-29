@@ -8,10 +8,16 @@ Only download content you have permission to save. BiliFlow does not bypass DRM.
 
 ## Quick start
 
-1. Run the Windows x64 `-setup.exe` installer for your account or download the ZIP from [Releases](https://github.com/YoungLeeYoung/BiliFlow/releases). For the ZIP, extract the entire archive and run **BiliFlow.App.exe**. The package includes the .NET runtime. Windows 10 version 1809 or later or Windows 11 is required.
+1. Choose **one** Windows x64 file from [Releases](https://github.com/YoungLeeYoung/BiliFlow/releases). **-Setup.exe** (recommended) installs a Start menu shortcut. **-Portable.zip** requires no installation. Extract the entire ZIP and run **BiliFlow.App.exe**. Both include .NET and share per-user settings and history. Windows 10 1809+ or Windows 11 is required.
 2. Stay online at first launch. BiliFlow automatically fetches missing [yt-dlp](https://github.com/yt-dlp/yt-dlp/releases/tag/2026.10.26) and [FFmpeg with ffprobe](https://github.com/GyanD/codexffmpeg/releases/tag/9.0.2) from GitHub and verifies SHA-256 before installation. Wait for **组件正常** (Ready).
 3. If interrupted, open **设置** (Settings) and click **修复缺失组件** (Repair missing tools). Existing files are preserved. If using a custom FFmpeg path, keep ffprobe.exe alongside ffmpeg.exe.
 4. Open **新建下载** (New download), paste a video link, BV ID, av ID or b23.tv short link, and click **解析** (Analyze). Choose a format and destination, then click **开始下载** (Start download).
+
+### Updates (M10 and later)
+
+At startup, BiliFlow downloads the matching app package and updates managed tools from GitHub. Stable builds skip prereleases. Select **退出并更新软件** in Settings when downloads are idle. Setup builds open the installer. Portable builds extract and launch the new version next to the previous folder. Use the new executable afterwards. Older builds require one manual upgrade.
+
+Custom tools are left untouched. You can disable either startup check and save your preferences, or select **检查并更新全部** to retry both. Downloads require a matching SHA-256 digest.
 
 The interface is in Chinese. Cookies are optional and disabled by default. Use only your own Netscape-format cookies file. Exported preferences omit cookie and executable paths.
 

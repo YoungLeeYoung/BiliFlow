@@ -8,7 +8,7 @@
         x:DataType="vm:MainWindowViewModel"
         Icon="/Assets/avalonia-logo.ico"
         FontFamily="Inter, Microsoft YaHei UI, Segoe UI"
-        Title="BiliFlow"
+        Title="{Binding Settings.Edition}"
         Width="1100" Height="720" MinWidth="900" MinHeight="600">
 
     <Grid ColumnDefinitions="178,*">
@@ -23,6 +23,7 @@
                 </StackPanel>
 
                 <StackPanel DockPanel.Dock="Bottom" Margin="8,12" Spacing="5">
+                    <Button Content="新版已就绪" IsVisible="{Binding Settings.UpdateReady}" Command="{Binding ConfigureToolsCommand}" />
                     <Button Content="收起到托盘" Click="MinimizeToTray" Margin="0,0,0,12" />
                     <TextBlock Text="下载组件" Opacity="0.65" FontSize="12" />
                     <TextBlock Text="{Binding Settings.Health}" FontWeight="SemiBold" TextWrapping="Wrap" />
