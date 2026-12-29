@@ -10,13 +10,15 @@ public partial class SettingsViewModel : ViewModelBase
 {
     private readonly IAppSettingsService _settings;
     private readonly IToolchainService? _tools;
+    private readonly IUpdateService? _updates;
     private readonly IToolRepair? _repair;
 
-    public SettingsViewModel(IAppSettingsService settings, IToolchainService? tools = null, IToolRepair? repair = null)
+    public SettingsViewModel(IAppSettingsService settings, IToolchainService? tools = null, IToolRepair? repair = null, IUpdateService? updates = null)
     {
         _settings = settings;
         _tools = tools;
         _repair = repair;
+        _updates = updates;
         var current = settings.Current;
         LoadPreferences(current);
         YtDlpPath = current.YtDlpPath;
@@ -84,6 +86,8 @@ public partial class SettingsViewModel : ViewModelBase
         MaxConcurrentDownloads = value.MaxConcurrentDownloads;
         RateLimitMiB = value.RateLimitMiB;
         KeepPartialFiles = value.KeepPartialFiles;
+        AutoUpdateApp = value.AutoUpdateApp;
+        AutoUpdateTools = value.AutoUpdateTools;
         Theme = (int)value.Theme;
         Container = (int)value.DefaultContainer;
         Preset = (int)value.Preset;
@@ -95,6 +99,8 @@ public partial class SettingsViewModel : ViewModelBase
         MaxConcurrentDownloads = MaxConcurrentDownloads,
         RateLimitMiB = RateLimitMiB,
         KeepPartialFiles = KeepPartialFiles,
+        AutoUpdateApp = AutoUpdateApp,
+        AutoUpdateTools = AutoUpdateTools,
         Theme = (AppTheme)Theme,
         DefaultContainer = (OutputContainer)Container,
         Preset = (QualityPreset)Preset,
@@ -159,6 +165,88 @@ public partial class SettingsViewModel : ViewModelBase
         catch (Exception ex)
         {
             Notify("保存失败：" + ex.Message);
+        }
+    }
+
+    public string Edition => _updates?.Edition ?? "BiliFlow";
+    public event EventHandler? UpdateLaunched;
+
+    [ObservableProperty]
+    public partial bool AutoUpdateApp { get; set; }
+
+    [ObservableProperty]
+    public partial bool AutoUpdateTools { get; set; }
+
+    [ObservableProperty]
+    public partial bool Updating { get; set; }
+
+    [ObservableProperty]
+    public partial bool UpdateReady { get; set; }
+
+    [ObservableProperty]
+    public partial string UpdateStatus { get; set; } = "可手动检查软件和下载组件。";
+
+    public async Task InitializeAsync()
+    {
+        await RepairCommand.ExecuteAsync(null).ConfigureAwait(true);
+        if (AutoUpdateApp || AutoUpdateTools)
+        {
+            await UpdateAsync(AutoUpdateApp, AutoUpdateTools, CancellationToken.None).ConfigureAwait(true);
+        }
+    }
+
+    [RelayCommand]
+    private Task CheckUpdatesAsync(CancellationToken token) => UpdateAsync(true, true, token);
+
+    private async Task UpdateAsync(bool software, bool components, CancellationToken token)
+    {
+        if (_updates is null || Updating || Checking)
+        {
+            return;
+        }
+
+        Updating = true;
+        UpdateStatus = "正在检查并下载更新…";
+        try
+        {
+            UpdateStatus = await _updates.CheckAsync(software, components, token).ConfigureAwait(true);
+            UpdateReady = _updates.ReadyVersion is not null;
+            if (components)
+            {
+                await DetectAsync().ConfigureAwait(true);
+            }
+        }
+        catch (Exception ex)
+        {
+            UpdateStatus = "更新失败：" + ex.Message;
+        }
+        finally
+        {
+            Updating = false;
+        }
+    }
+
+    [RelayCommand]
+    private async Task ApplyUpdateAsync(CancellationToken token)
+    {
+        if (_updates is null || Updating || Checking)
+        {
+            return;
+        }
+
+        Updating = true;
+        try
+        {
+            await _updates.LaunchAsync(token).ConfigureAwait(true);
+            UpdateLaunched?.Invoke(this, EventArgs.Empty);
+        }
+        catch (Exception ex)
+        {
+            UpdateStatus = ex.Message;
+        }
+        finally
+        {
+            Updating = false;
         }
     }
 

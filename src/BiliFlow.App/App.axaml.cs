@@ -40,7 +40,8 @@ public partial class App : Application
             var settings = Services.GetRequiredService<IAppSettingsService>();
             ApplyTheme(settings.Current);
             settings.Changed += (_, value) => Dispatcher.UIThread.Post(() => ApplyTheme(value));
-            viewModel.Settings.RepairCommand.Execute(null);
+            viewModel.Settings.UpdateLaunched += (_, _) => desktop.Shutdown();
+            _ = viewModel.Settings.InitializeAsync();
             viewModel.ShowWelcome = ShowWelcome && viewModel.Queue.PausedCount == 0;
             var window = new MainWindow { DataContext = viewModel };
             desktop.MainWindow = window;

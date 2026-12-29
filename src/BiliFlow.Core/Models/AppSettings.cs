@@ -35,6 +35,9 @@ public sealed record AppSettings
     /// <summary>取消任务时是否保留 <c>.part</c> 半成品以便续传。</summary>
     public bool KeepPartialFiles { get; init; } = true;
 
+    public bool AutoUpdateApp { get; init; } = true;
+    public bool AutoUpdateTools { get; init; } = true;
+
     /// <summary>是否启用用户自备的 Cookies 文件（默认关闭）。</summary>
     public bool CookiesEnabled { get; init; }
 
